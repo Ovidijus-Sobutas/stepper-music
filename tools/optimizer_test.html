@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Profile test</title>
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 16px; background: #fff; color: #18181b; }
+  @media (prefers-color-scheme: dark) { body { background: #18181b; color: #fafafa; } }
+  table { border-collapse: collapse; margin-top: 12px; }
+  td, th { padding: 3px 8px; text-align: left; border-bottom: 1px solid #8884; }
+  .ok { color: #16a34a; } .bad { color: #dc2626; font-weight: 600; }
+</style>
+</head>
+<body>
+<!-- Checks every arrangement profile (esp8266_player/web/profiles.js) on the demo songs.
+     Open through tools\serve.ps1: http://localhost:8123/tools/optimizer_test.html
+     Every profile must produce a valid song: notes in time order, sane lengths, no motor
+     playing two notes at once, the range / maxNote / bad notes of its rules kept, and with
+     whenFull 'drop' no playing note cut short (only the retrigger gap may shorten a note), and
+     no note stopped before it played protectMs.
+     "classic" must stay identical to the original converter. -->
+<h1>Arrangement profile test</h1>
+<p id="progress">Working…</p>
+<table>
+  <thead><tr><th>Song</th><th>Profile</th><th>Result</th><th>Kept / in</th><th>Skipped</th><th>Cut</th><th>Octave moves</th><th>Motors on</th><th>Notes per motor</th><th>Pitches per motor</th><th>Problems</th></tr></thead>
+  <tbody id="results"></tbody>
+</table>
+<script src="../esp8266_player/web/settings.js"></script>
+<script src="../esp8266_player/web/profiles.js"></script>
+<script src="../esp8266_player/web/converter.js"></script>
+<script src="../esp8266_player/web/optimizer.js"></script>
+<script>
+const DEMO_SONGS = ['Eine kleine Nachtmusik', 'Fur Elise', 'Greensleeves', 'Gymnopedie No 1', 'Invention No 8',
+  'Maple Leaf Rag', 'Minuet in G', 'Mountain King', 'Ode to Joy', 'Rondo alla Turca', 'The Entertainer'];
+
+// The Convert card's defaults: every part except drums, no transpose, speed 100 %.
+function cardOptions(midi) {
+  const keep = new Set(StepperConverter.listParts(midi).filter(part => !part.drums).map(part => part.key));
+  return { mode: 'note', keep, speed: 1, transpose: 0, low: null, high: null };
+}
+
+function sameBytes(a, b) {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+// Every rule a converted song must keep. Returns a list of problems (empty = fine).
+function check(events, profile, midi, options) {
+  const problems = [];
+  if (profile.engine === 'classic') {
+    const original = StepperConverter.toStepperBytes(StepperConverter.convert(midi, options).events);
+    if (!sameBytes(original, StepperConverter.toStepperBytes(events))) problems.push('differs from the original converter');
+    return problems;
+  }
+  const rules = Object.assign({}, DEFAULT_RULES, profile.rules);
+  const lastEnd = new Array(StepperConverter.NUM_MOTORS).fill(0);
+  const bad = new Set(rules.badNotes);
+  let previousTime = 0;
+  const edges = [];  // for the notes-at-once count
+  for (const event of events) {
+    const [time, motor, note, duration] = event;
+    if (time < previousTime) problems.push('not in time order at ' + time + ' ms');
+    previousTime = time;
+    if (!(motor >= 0 && motor < StepperConverter.NUM_MOTORS)) problems.push('bad motor ' + motor);
+    if (!(duration >= 1 && duration <= 0xffff)) problems.push('bad duration ' + duration);
+    if (note > rules.maxNote) problems.push('note ' + note + ' above maxNote');
+    if (rules.range && (note < rules.range.low || note > rules.range.high)) problems.push('note ' + note + ' outside the range');
+    if (bad.has(note)) problems.push('bad note ' + note + ' still there');
+    if (time < lastEnd[motor]) problems.push('motor ' + motor + ' plays two notes at ' + time + ' ms');
+    const writtenMs = Math.min(event.source.endMs - event.source.startMs, 0xffff);
+    const wasCut = duration < writtenMs - rules.retriggerGapMs;
+    if (wasCut && rules.whenFull === 'drop') problems.push('a note at ' + time + ' ms was cut short');
+    if (wasCut && duration < rules.protectMs) problems.push('a note at ' + time + ' ms was cut before protectMs');
+    lastEnd[motor] = Math.max(lastEnd[motor], time + duration);
+    edges.push([time, 1], [time + duration, -1]);
+  }
+  edges.sort((a, b) => a[0] - b[0] || a[1] - b[1]);  // an end before a start at the same time
+  let atOnce = 0, most = 0;
+  for (const [, change] of edges) {
+    atOnce += change;
+    most = Math.max(most, atOnce);
+  }
+  if (most > StepperConverter.NUM_MOTORS) problems.push(most + ' notes at once');
+  return [...new Set(problems)].slice(0, 3);
+}
+
+function notesPerMotor(events) {
+  const counts = new Array(StepperConverter.NUM_MOTORS).fill(0);
+  for (const [, motor] of events) counts[motor]++;
+  return counts;
+}
+
+// Per motor: the share of the song's different pitches that this motor plays at least once.
+// Low numbers mean each motor mostly plays "its own" notes.
+function pitchCoverage(events) {
+  const all = new Set(events.map(event => event[2]));
+  const perMotor = Array.from({ length: StepperConverter.NUM_MOTORS }, () => new Set());
+  for (const [, motor, note] of events) perMotor[motor].add(note);
+  return perMotor.map(set => (all.size ? set.size / all.size : 0));
+}
+
+function addRow(cells, failed) {
+  const row = document.createElement('tr');
+  cells.forEach((text, i) => {
+    const cell = document.createElement('td');
+    cell.textContent = text;
+    if (i === 2) cell.className = failed ? 'bad' : 'ok';
+    row.appendChild(cell);
+  });
+  document.getElementById('results').appendChild(row);
+}
+
+(async function testAll() {
+  let failures = 0, runs = 0;
+  for (const song of DEMO_SONGS) {
+    const midi = StepperConverter.parseMidi(await (await fetch('../songs/demos/' + encodeURIComponent(song) + '.mid')).arrayBuffer());
+    const options = cardOptions(midi);
+    for (const profile of STEPPER_PROFILES) {
+      runs++;
+      const result = StepperOptimizer.convert(midi, options, profile);
+      const problems = check(result.events, profile, midi, options);
+      if (problems.length) failures++;
+      const r = result.report;
+      addRow([song, profile.id, problems.length ? 'FAIL' : 'ok',
+        r ? r.keptNotes + ' / ' + r.inputNotes : result.events.length + '',
+        r ? String(r.droppedBusy + r.droppedDuplicate + r.droppedBadNote) : '',
+        String(result.stats.stolen || 0),
+        r ? String(r.rangeShifted + r.badNoteShifted) : '',
+        r ? r.motorShare.map(s => Math.round(s * 100)).join('/') + ' %' : '',
+        notesPerMotor(result.events).join('/'),
+        pitchCoverage(result.events).map(share => Math.round(share * 100)).join('/') + ' %',
+        problems.join('; ')], problems.length > 0);
+    }
+  }
+  document.getElementById('progress').textContent = failures
+    ? failures + ' of ' + runs + ' conversions FAILED'
+    : 'All ' + runs + ' conversions passed.';
+})();
+</script>
+</body>
+</html>

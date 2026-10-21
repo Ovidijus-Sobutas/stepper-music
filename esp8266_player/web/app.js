@@ -389,8 +389,8 @@ function restoreDemoSongs(event) {
 
 // A .mid file opens the Convert MIDI card (convert.js): instruments and settings are chosen
 // there and it is converted to .stepper here in the browser. A .stepper file is uploaded as it is.
-// Resolves with a list of { blob, name, info } to upload (the Convert card may hand over one
-// song or several), or an empty list when the conversion was cancelled.
+// Resolves with a list of { blob, name, info } to upload (several when "Compare all profiles"
+// was chosen), or an empty list when the conversion was cancelled.
 async function prepareUploads(file) {
   const isMidi = /\.midi?$/i.test(file.name);
   if (!isMidi) return [{ blob: file, name: file.name.replace(/\.[^.]*$/, ''), info: '' }];

@@ -27,6 +27,11 @@ const SETTINGS = Object.freeze({
   },
   toastMs: 2500,                          // how long a message stays at the bottom of the page
 
+  // ---------------------------------------------------------------- arrangement profile
+  // The profile the Convert card starts with (an id from profiles.js). The last one chosen in
+  // this browser is remembered and used instead, until the browser's site data is cleared.
+  defaultProfile: 'rotate',
+
   // ---------------------------------------------------------------- songs
   songs: {
     perPage: 8,               // songs shown before "Show more"
@@ -88,7 +93,7 @@ const SETTINGS = Object.freeze({
       { value: 'pitch', text: 'By pitch (low notes → motor 0)' },
     ],
     noteRange: [              // "lowest,highest" MIDI note; notes outside are folded in by octaves
-      { value: '-1,-1', text: 'Off (as written)' },
+      { value: '-1,-1', text: "Profile's own (Classic: as written)" },
       { value: '36,84', text: 'C2–C6' },
       { value: '40,88', text: 'E2–E6' },
       { value: '48,84', text: 'C3–C6' },

@@ -10,7 +10,7 @@
 |---|---|
 | Geeetech **GT2560 Rev A** (ATmega2560) | Stepper drivers on board. **STEP_SIZE jumpers set to 1/16** (the web page's *Driver microstepping* setting must match) |
 | **NodeMCU ESP8266** 0.9 (ESP-12, 4 MB flash, CP2102 USB) | |
-| **5 stepper motors** (NEMA 17) | On the X, Y, Z, E0 and E1 driver sockets. They are identical |
+| **5 stepper motors** (NEMA 17) | On the X, Y, Z, E0 and E1 driver sockets. They are identical; the music is shared between them evenly |
 | **BSS138 bidirectional level shifter**, 4 channels | 5 V (GT2560) ⇄ 3.3 V (ESP); 2 channels used |
 | **0.96" SSD1306 128×64 OLED**, 7-pin SPI | |
 | **12 V power supply**, about 5 A | Into the GT2560's DC input |

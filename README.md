@@ -67,8 +67,13 @@ On the **Songs** card, choose a **MIDI file (`.mid`)**. The page converts it in 
 shows the **Convert MIDI** card before saving:
 
 - **Instruments:** tick the parts to play (drums are off by default).
-- **Motor assignment:** how the notes are shared between the 5 motors (spread over all of them,
-  one motor per instrument, or by pitch).
+- **Profile:** how the notes are shared between the 5 motors. The **Rotate** profiles give each
+  new note to the next free motor in turn, so all motors share the work and the heat evenly.
+  They differ only when all 5 motors are busy: skip the new note (*Rotate*, the default), stop
+  the longest playing note, stop the one ending soonest, or the piano-like *Natural*. The
+  *Plucked*, *Detached* and *Fading* profiles make notes shorter, with small gaps, like a
+  plucked instrument. **Compare all profiles** saves one copy per profile, so you can listen and
+  keep the one you like.
 - **Keep notes in range**, **Transpose** and **Speed** adjust the song; the piano roll shows the
   result, and **Listen** plays a preview in the browser.
 

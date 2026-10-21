@@ -1,6 +1,8 @@
-// "Convert MIDI" card: choose instruments and settings for one .mid file, preview it as a
-// piano roll, listen to it in the browser, then hand it to the upload code in app.js.
-// The conversion itself is StepperConverter (converter.js). Entry point: openConverter(file).
+// "Convert MIDI" card: choose instruments, an arrangement profile and settings for one .mid
+// file, preview it as a piano roll, listen to it in the browser, then hand it to the upload
+// code in app.js ("Compare all profiles" hands over one copy per profile).
+// The conversion itself is StepperOptimizer (optimizer.js, profiles in profiles.js), which uses
+// StepperConverter (converter.js). Entry point: openConverter(file).
 (function () {
   'use strict';
 
@@ -13,8 +15,11 @@
   const LISTEN_SCHEDULE_AHEAD_S = SETTINGS.convert.listenScheduleAheadS;
   const LISTEN_SCHEDULE_EVERY_MS = SETTINGS.convert.listenScheduleEveryMs;
 
+  const PROFILE_STORAGE_KEY = 'convertProfile';
+  const SONG_NAME_LENGTH = 23;  // the player's limit
+
   let openFile = null;    // { midi, parts, resolve } while the card is open
-  let conversion = null;  // latest StepperConverter.convert() result for the current settings
+  let conversion = null;  // latest StepperOptimizer.convert() result for the current settings
   let listening = null;   // { audioContext, timer } while Listen plays
 
   // MIDI note number -> name, e.g. 60 -> "C4"
@@ -72,20 +77,76 @@
     }
   }
 
+  // ---------------------------------------------------------------- profiles
+
+  function selectedProfile() {
+    return StepperOptimizer.profileById(byId('convertProfile').value);
+  }
+
+  function rememberProfile(id) {
+    try { localStorage.setItem(PROFILE_STORAGE_KEY, id); } catch (error) { /* storage blocked */ }
+  }
+
+  function rememberedProfile() {
+    try { return localStorage.getItem(PROFILE_STORAGE_KEY); } catch (error) { return null; }
+  }
+
+  function fillProfiles() {
+    const select = byId('convertProfile');
+    for (const profile of STEPPER_PROFILES) {
+      const option = document.createElement('option');
+      option.value = profile.id;
+      option.textContent = profile.name;
+      select.appendChild(option);
+    }
+    select.value = StepperOptimizer.profileById(rememberedProfile() || SETTINGS.defaultProfile).id;
+  }
+
+  // The motor assignment choice belongs to Classic; the other profiles decide it themselves.
+  function showProfile() {
+    const profile = selectedProfile();
+    byId('convertProfileDescription').textContent = profile.description;
+    byId('convertMotorModeField').hidden = profile.engine !== 'classic';
+  }
+
+  // "Song (Tag)", shortened so it fits the player's name limit.
+  function nameWithTag(name, tag) {
+    const suffix = ' (' + tag + ')';
+    return name.slice(0, SONG_NAME_LENGTH - suffix.length).trim() + suffix;
+  }
+
+  // ---------------------------------------------------------------- preview
+
+  function describe(result) {
+    const summary = StepperConverter.summarize(result);
+    const stats = result.stats;
+    let text = `${summary.notes} notes · ${formatTime(summary.lengthMs)} · up to ${stats.maxAtOnce || 1} at once`;
+    const report = result.report;
+    if (!report) {  // Classic
+      return text + (stats.stolen ? ` · ${stats.stolen} notes cut short (more than 5 at once)` : ' · fits the 5 motors')
+        + ` · per motor: ${summary.perMotor.join(' / ')}`;
+    }
+    const skipped = report.droppedBusy + report.droppedDuplicate + report.droppedBadNote;
+    text += ` · kept ${report.keptNotes} of ${report.inputNotes}`;
+    if (skipped) text += ` (skipped: ${report.droppedBusy} no motor free, ${report.droppedDuplicate} duplicates, ${report.droppedBadNote} bad notes)`;
+    if (report.stolen) text += ` · ${report.stolen} cut short`;
+    if (report.startedLate) text += ` · ${report.startedLate} started a little late`;
+    if (report.shortened) text += ` · ${report.shortened} played shorter than written`;
+    if (report.rangeShifted || report.badNoteShifted) text += ` · ${report.rangeShifted + report.badNoteShifted} moved an octave`;
+    text += ` · motors on: ${report.motorShare.map(share => Math.round(share * 100) + '%').join(' / ')}`;
+    return text;
+  }
+
   // Converts again with the current settings and refreshes the summary and piano roll.
   function updatePreview() {
     stopListening();
-    conversion = StepperConverter.convert(openFile.midi, readOptions());
-    const summary = StepperConverter.summarize(conversion);
-    const stats = conversion.stats;
+    showProfile();
+    conversion = StepperOptimizer.convert(openFile.midi, readOptions(), selectedProfile());
     const hasNotes = conversion.events.length > 0;
-    byId('convertSummary').textContent = hasNotes
-      ? `${summary.notes} notes · ${formatTime(summary.lengthMs)} · up to ${stats.maxAtOnce || 1} at once`
-        + (stats.stolen ? ` · ${stats.stolen} notes cut short (more than 5 at once)` : ' · fits the 5 motors')
-        + ` · per motor: ${summary.perMotor.join(' / ')}`
-      : 'No notes selected.';
+    byId('convertSummary').textContent = hasNotes ? describe(conversion) : 'No notes selected.';
     byId('convertAddButton').disabled = !hasNotes;
     byId('convertListenButton').disabled = !hasNotes;
+    byId('convertCompareButton').disabled = !hasNotes;
     drawPianoRoll();
   }
 
@@ -163,14 +224,30 @@
     resolve(uploadOrNull);
   }
 
-  function addToPlayer() {
-    const name = byId('convertSongName').value.trim() || 'song';
-    const summary = StepperConverter.summarize(conversion);
-    closeCard({
-      blob: new Blob([StepperConverter.toStepperBytes(conversion.events)]),
+  function uploadFor(result, name) {
+    const summary = StepperConverter.summarize(result);
+    return {
+      blob: new Blob([StepperConverter.toStepperBytes(result.events)]),
       name,
       info: ' (' + summary.notes + ' notes, ' + formatTime(summary.lengthMs) + ')',
-    });
+    };
+  }
+
+  function addToPlayer() {
+    rememberProfile(selectedProfile().id);
+    closeCard(uploadFor(conversion, byId('convertSongName').value.trim() || 'song'));
+  }
+
+  // One copy of the song per profile, named "Song (Tag)", to compare them on the motors.
+  function addAllProfiles() {
+    const name = byId('convertSongName').value.trim() || 'song';
+    const options = readOptions();
+    const uploads = [];
+    for (const profile of STEPPER_PROFILES) {
+      const result = StepperOptimizer.convert(openFile.midi, options, profile);
+      if (result.events.length) uploads.push(uploadFor(result, nameWithTag(name, profile.tag)));
+    }
+    closeCard(uploads);
   }
 
   function setAllParts(checked) {
@@ -178,8 +255,8 @@
     updatePreview();
   }
 
-  // Opens the card for one MIDI file. Resolves with { blob, name, info } to upload, or with
-  // null when cancelled; rejects when the file cannot be read.
+  // Opens the card for one MIDI file. Resolves with { blob, name, info } to upload, a list of
+  // them ("Compare all profiles"), or null when cancelled; rejects when the file cannot be read.
   window.openConverter = function (file) {
     return file.arrayBuffer().then(buffer => new Promise((resolve, reject) => {
       let midi;
@@ -206,7 +283,8 @@
   };
 
   // This script is loaded at the end of <body>, so the card's elements already exist.
-  ['convertMotorMode', 'convertSpeed', 'convertTranspose', 'convertRange'].forEach(id => {
+  fillProfiles();
+  ['convertProfile', 'convertMotorMode', 'convertSpeed', 'convertTranspose', 'convertRange'].forEach(id => {
     byId(id).onchange = updatePreview;
   });
   byId('convertSpeed').oninput = () => {  // live percentage while dragging; converts on release
@@ -223,6 +301,7 @@
   byId('convertListenButton').onclick = toggleListening;
   byId('convertCancelButton').onclick = () => closeCard(null);
   byId('convertAddButton').onclick = addToPlayer;
+  byId('convertCompareButton').onclick = addAllProfiles;
   window.addEventListener('resize', () => {
     if (openFile) drawPianoRoll();
   });

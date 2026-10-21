@@ -124,8 +124,12 @@
       <span class="muted"><a href="#" id="convertSelectAll">all</a> · <a href="#" id="convertSelectNone">none</a></span>
     </div>
     <div id="convertParts"></div>
+    <!-- Arrangement profile (profiles.js): how the notes are fitted to the 5 motors -->
+    <label for="convertProfile">Profile</label>
+    <select id="convertProfile"></select>
+    <div class="muted gap-above" id="convertProfileDescription"></div>
     <div class="two-columns">
-      <div>
+      <div id="convertMotorModeField">
         <label for="convertMotorMode">Motor assignment</label>
         <select id="convertMotorMode" data-choices="motorAssignment"></select>
       </div>
@@ -149,6 +153,7 @@
       <button id="convertCancelButton" class="ghost">Cancel</button>
       <button id="convertAddButton">Add to player</button>
     </div>
+    <button id="convertCompareButton" class="ghost wide gap-above">Compare all profiles (adds one copy per profile)</button>
   </section>
 
   <!-- Guitar light: LED strip on the GT2560's FAN output (/api/light), remembered after power-off -->
@@ -234,7 +239,7 @@
 <script>
 (function loadPageScripts() {
   'use strict';
-  const SCRIPTS = ['settings.js', 'converter.js', 'convert.js', 'app.js'];
+  const SCRIPTS = ['settings.js', 'profiles.js', 'converter.js', 'optimizer.js', 'convert.js', 'app.js'];
   const TRIES_PER_SCRIPT = 3;
   const RETRY_DELAY_MS = 700;
 

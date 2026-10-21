@@ -22,6 +22,7 @@ powershell -ExecutionPolicy Bypass -File tools\monitor.ps1
 | `test_web.ps1` | Web API test: play, switch, level, pause/resume, stop, motor test, with polling | Wi-Fi + both USB ports |
 | `test_songs.ps1` | Song library test: upload, invalid uploads, upload while playing, rename, delete, restore demos | Wi-Fi |
 | `test_sound.ps1` | Sound styles: switching mid-song, fine-tune, check on the GT2560. Ends on "balanced" | Wi-Fi + ESP USB port |
+| `optimizer_test.html` | Runs every arrangement profile (`esp8266_player/web/profiles.js`) on the demo songs and checks the result: time order, no motor playing two notes at once, range, bad notes, notes-at-once limit; Classic must equal the original converter. Open it through `serve.ps1` | files only |
 | `convert_demos.ps1` + `.html` | Converts `songs/demos/*.mid` to `.stepper` with the page's converter (opens a page in your browser) | files + local browser |
 | `build_demos.ps1` | Packs `songs/demos/*.stepper` into `esp8266_player/src/music/EmbeddedSongs.cpp` | files only |
 | `log_temperature.ps1` | Logs the temperature sensors (GT2560 thermistor inputs) with what is playing, every 5 s, to `logs/temperature-*.csv` | Wi-Fi |

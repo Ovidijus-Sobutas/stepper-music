@@ -144,7 +144,7 @@ The songs a factory reset brings back are built into the ESP firmware:
 gt2560_engine/      GT2560 firmware (link, motors, music engine, light). Settings: src/config.h
 esp8266_player/     ESP8266 firmware. Settings: src/config.h
   web/              the web page (index.html, style.css, settings.js, app.js, convert.js,
-                    converter.js); page settings in web/settings.js
+                    converter.js, profiles.js, optimizer.js); page settings in web/settings.js
   src/LocalConfig.h     GENERATED from .env by tools/prepare_firmware.ps1 (not in git)
   src/web/WebAssets.h   GENERATED from web/ by tools/build_web.ps1 (committed, so the firmware
                         compiles without running the script; don't edit it by hand)
@@ -156,7 +156,10 @@ tools/              PowerShell helpers: serial monitor, web build, hardware test
 logs/               output of the monitor and test scripts (not in git)
 ```
 
-## The MIDI converter (for developers)
+## Arrangement profiles (for developers)
 
-The Convert card's converter is `esp8266_player/web/converter.js`, a JavaScript port of the
-original Python converter with byte-identical output (`tools/converter_test.html` checks it).
+The profiles in the Convert card are plain data in `esp8266_player/web/profiles.js`; the engine
+is `esp8266_player/web/optimizer.js`, and the default profile is `SETTINGS.defaultProfile` in
+`settings.js`. **Classic** is the original converter (motor chosen by pitch, byte-identical to
+the old Python converter). `tools/optimizer_test.html` checks every profile on the demo songs.
+The background research is in [research/note_stealing.md](research/note_stealing.md).

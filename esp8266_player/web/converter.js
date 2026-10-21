@@ -8,7 +8,9 @@
 //   header, 12 bytes: "STPM", version (1), 3 reserved bytes, uint32 event count
 //   per event, 8 bytes: uint32 start time ms, uint8 motor, uint8 MIDI note, uint16 duration ms
 //
-// Public API (window.StepperConverter): parseMidi, listParts, convert, toStepperBytes, summarize.
+// Public API (window.StepperConverter): parseMidi, listParts, convert, extractNotes,
+// toStepperBytes, summarize, NUM_MOTORS. convert() is the Classic profile; the other
+// arrangement profiles (profiles.js) run in optimizer.js on top of extractNotes().
 (function (global) {
   'use strict';
 
@@ -320,6 +322,51 @@
     return notes;
   }
 
+  // Every note of the selected parts, with what the arrangement profiles (optimizer.js) need:
+  // { startMs, endMs, note, velocity, channel, track, part: "track:channel" }, sorted by
+  // (startMs, note). options: speed, keep, transpose (no folding: profiles do their own).
+  // Unlike collectNotes (kept exactly as the Python script for the Classic profile), a second
+  // note_on of a note that is still sounding does not lose the first one: note-offs end the
+  // oldest open note of that channel and pitch first.
+  function extractNotes(midi, options) {
+    options = options || {};
+    const merged = mergeTracks(midi.tracks);
+    let tempoMap = buildTempoMap(merged);
+    if (options.speed && options.speed !== 1) {
+      tempoMap = tempoMap.map(([tick, tempoUs]) => [tick, tempoUs / options.speed]);
+    }
+    const toMs = tick => tickToMs(tick, midi.ticksPerBeat, tempoMap);
+    const keepParts = options.keep;
+    const transpose = options.transpose || 0;
+    const open = new Map();  // "channel,note" -> [{ start tick, track, velocity }] oldest first
+    const notes = [];
+
+    const endOldest = message => {
+      const key = message.channel + ',' + message.note;
+      const waiting = open.get(key);
+      if (!waiting || !waiting.length) return;
+      const { start, track, velocity } = waiting.shift();
+      const part = track + ':' + message.channel;
+      if (keepParts && !keepParts.has(part)) return;
+      const startMs = toMs(start);
+      const endMs = Math.max(startMs + 1, toMs(message.abs));
+      const note = Math.max(0, Math.min(127, message.note + transpose));
+      notes.push({ startMs, endMs, note, velocity, channel: message.channel, track, part });
+    };
+
+    for (const message of merged) {
+      if (message.type === 'note_on' && message.velocity > 0) {
+        const key = message.channel + ',' + message.note;
+        if (!open.has(key)) open.set(key, []);
+        open.get(key).push({ start: message.abs, track: message.track, velocity: message.velocity });
+      } else if (message.type === 'note_on' || message.type === 'note_off') {
+        endOldest(message);
+      }
+    }
+    notes.sort((a, b) => a.startMs - b.startMs || a.note - b.note);
+    return notes;
+  }
+
   // Gives each note a motor: the preferred one (note % 5, or channel % 5 with byChannel) or the
   // next free one; when all 5 are busy, the motor whose note ends soonest is taken over.
   //
@@ -420,5 +467,5 @@
     };
   }
 
-  global.StepperConverter = { parseMidi, listParts, convert, toStepperBytes, summarize };
+  global.StepperConverter = { parseMidi, listParts, convert, extractNotes, toStepperBytes, summarize, NUM_MOTORS };
 })(typeof window !== 'undefined' ? window : globalThis);
