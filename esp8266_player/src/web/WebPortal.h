@@ -1,7 +1,8 @@
 // HTTP server on port 80 (ESPAsyncWebServer): the page files from web/ (packed into WebAssets.h
 // by tools/build_web.ps1), Wi-Fi setup (also as a captive portal on the setup hotspot) and the
 // API used by the page. Errors are answered with 409 (400 for a bad Wi-Fi form) and a plain-text
-// message that the page shows as it is.
+// message that the page shows as it is. Only MIMIC's own page may use the API: every POST needs
+// the header X-MIMIC, and API requests must be addressed to MIMIC's own name or IP (else 403).
 //   GET  /status, /api/songs, /api/sound, /scan
 //   POST /api/play?song=, /api/pause, /api/resume, /api/stop, /api/level?value=, /api/test?motor=
 //   POST /api/upload?name= (multipart), /api/delete?song=, /api/rename?song=&to=, /api/demos
@@ -11,6 +12,7 @@
 //   GET  /api/playlists   POST /api/playlist?name=&songs=a%0Ab (save), /api/playlist-delete?name=
 //   POST /save (ssid, pass), /forget (all networks), /api/wifi-remove?ssid=
 //   GET  /api/info   POST /api/restart, /api/factory-reset?confirm=RESET
+//   POST /api/update (multipart: the firmware .bin; installed after a press of FLASH)
 // A route also answers "<route>/anything": no route may be another one plus "/...".
 //
 // The async server handles requests between passes of the main loop, never in the middle of it,
@@ -25,14 +27,18 @@
 #include "../music/SongLibrary.h"
 #include "../music/Sound.h"
 #include "../music/Queue.h"
+#include "../system/Light.h"
+#include "../system/FirmwareUpdate.h"
 
 class AsyncWebServerRequest;
 struct WebAsset;
 
 class WebPortal {
 public:
-  WebPortal(WifiManager &wifi, Gt2560Link &gt, Player &player, SongLibrary &library, Sound &sound, Queue &queue)
-      : wifi_(wifi), gt_(gt), player_(player), library_(library), sound_(sound), queue_(queue) {}
+  WebPortal(WifiManager &wifi, Gt2560Link &gt, Player &player, SongLibrary &library, Sound &sound, Queue &queue,
+            Light &light, FirmwareUpdate &update)
+      : wifi_(wifi), gt_(gt), player_(player), library_(library), sound_(sound), queue_(queue), light_(light),
+        update_(update) {}
   void begin();
   void poll();  // call every loop: deferred work
 
@@ -51,6 +57,9 @@ private:
   void restartWhenDue();
   void restoreDemosIfRequested();
 
+  bool isOwnHost(AsyncWebServerRequest *request) const;
+  bool isTrusted(AsyncWebServerRequest *request) const;  // from MIMIC's own page (see WebPortal.cpp)
+
   void sendAsset(AsyncWebServerRequest *request, const WebAsset &asset);
   void handleStatus(AsyncWebServerRequest *request);
   void handleSongs(AsyncWebServerRequest *request);
@@ -61,6 +70,9 @@ private:
   void handleUploadChunk(AsyncWebServerRequest *request, const String &fileName, size_t index, uint8_t *data,
                          size_t length, bool final);
   void handleUploadDone(AsyncWebServerRequest *request);
+  void handleUpdateChunk(AsyncWebServerRequest *request, const String &fileName, size_t index, uint8_t *data,
+                         size_t length, bool final);
+  void handleUpdateDone(AsyncWebServerRequest *request);
   void handleNotFound(AsyncWebServerRequest *request);
 
   WifiManager &wifi_;
@@ -69,11 +81,18 @@ private:
   SongLibrary &library_;
   Sound &sound_;
   Queue &queue_;
+  Light &light_;
+  FirmwareUpdate &update_;
 
   // Upload state (one upload at a time).
   AsyncWebServerRequest *uploadOwner_ = nullptr;
   bool uploadOk_ = false;
   String uploadError_;
+
+  // Firmware update state (one at a time).
+  AsyncWebServerRequest *updateOwner_ = nullptr;
+  bool updateOk_ = false;
+  String updateError_;
 
   // Deferred to the main loop.
   bool scanRequested_ = false;

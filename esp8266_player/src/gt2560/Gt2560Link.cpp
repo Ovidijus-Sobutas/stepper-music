@@ -134,6 +134,7 @@ void Gt2560Link::handleFrame(const link::Frame &frame) {
   if (frame.is("BOOT")) {  // the only frame the GT2560 sends without being asked
     strlcpy(gtVersion_, frame.field(2), sizeof(gtVersion_));
     rebooted_ = true;
+    bootCount_++;
     Serial.printf("[LINK] GT2560 booted, firmware %s\n", gtVersion_);
     return;
   }
@@ -149,10 +150,13 @@ void Gt2560Link::handleFrame(const link::Frame &frame) {
 }
 
 void Gt2560Link::handleReply(const link::Frame &frame) {
-  if (frame.is("PONG")) {  // PONG,seq,state,freeSlots,songMs
+  if (frame.is("PONG")) {  // PONG,seq,state,freeSlots,songMs[,temp0,temp1,temp2 in 0.1 °C]
     strlcpy(gtState_, frame.field(2), sizeof(gtState_));
     gtFreeSlots_ = (uint16_t)atoi(frame.field(3));
     gtSongMs_ = strtoul(frame.field(4), nullptr, 10);
+    for (uint8_t i = 0; i < TEMPERATURE_COUNT; i++) {
+      temperatures_[i] = frame.count > 5 + i ? (int16_t)atoi(frame.field(5 + i)) : NO_TEMPERATURE;
+    }
   } else if (frame.is("A")) {  // note ack: A,seq,freeSlots[,songMs]
     gtFreeSlots_ = (uint16_t)atoi(frame.field(2));
     if (frame.count > 3) gtSongMs_ = strtoul(frame.field(3), nullptr, 10);

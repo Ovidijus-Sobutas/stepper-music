@@ -21,6 +21,11 @@ public:
   const char *gtState() const { return gtState_; }      // IDLE, READY, PLAYING, PAUSED, DONE
   uint16_t gtFreeSlots() const { return gtFreeSlots_; }  // free note slots in the GT2560 buffer
   uint32_t gtSongMs() const { return gtSongMs_; }        // GT2560 song clock, from the last PONG or note ack
+  // Temperature sensors on the GT2560's thermistor inputs (T0, T1, bed), from the last PONG:
+  // 0.1 °C, or NO_TEMPERATURE for an empty socket (or before the first PONG).
+  static const uint8_t TEMPERATURE_COUNT = 3;
+  static const int16_t NO_TEMPERATURE = -999;
+  int16_t temperatureTenths(uint8_t index) const { return index < TEMPERATURE_COUNT ? temperatures_[index] : NO_TEMPERATURE; }
 
   bool busy() const { return pending_.active; }
   // Returns the sequence number, or -1 if a request is still waiting for its reply.
@@ -33,6 +38,9 @@ public:
 
   // Set when a BOOT frame arrives (GT2560 was reset); cleared by the caller.
   bool takeRebooted() { bool rebooted = rebooted_; rebooted_ = false; return rebooted; }
+  // Number of BOOT frames seen: for modules that must react to a restart without taking the
+  // flag above away from the Player (e.g. the light sends its setting again).
+  uint32_t bootCount() const { return bootCount_; }
 
   void setHeartbeat(bool on);
 
@@ -98,11 +106,13 @@ private:
   bool wasConnected_ = false;
   bool everConnected_ = false;
   bool rebooted_ = false;
+  uint32_t bootCount_ = 0;
 
   char gtVersion_[12] = "";
   char gtState_[10] = "?";
   uint16_t gtFreeSlots_ = 0;
   uint32_t gtSongMs_ = 0;
+  int16_t temperatures_[TEMPERATURE_COUNT] = {NO_TEMPERATURE, NO_TEMPERATURE, NO_TEMPERATURE};
 
   struct PingBurst {
     bool active = false;

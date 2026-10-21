@@ -11,6 +11,8 @@ static AsyncWebServer server(80);
 static const uint32_t WIFI_CHANGE_DELAY_MS = 300;  // lets the answer leave before the radio changes
 static const uint32_t RESTART_DELAY_MS = 1000;     // lets the answer and the STOP to the GT2560 go out
 static const char SONG_IS_PLAYING_MESSAGE[] = "That song is playing. Stop it first.";
+static const char COMMAND_HEADER[] = "X-MIMIC";    // added by MIMIC's own page to every POST
+static const char REFUSED_MESSAGE[] = "Refused: MIMIC only takes commands from its own page.";
 
 static String jsonEscape(const String &text) {
   String out;
@@ -63,9 +65,54 @@ static Queue::Repeat parseRepeat(const String &value) {
   return value == "all" ? Queue::Repeat::ALL : value == "one" ? Queue::Repeat::ONE : Queue::Repeat::OFF;
 }
 
+// ---------------------------------------------------------------- who may send commands
+
+// The API answers MIMIC's own page only (2026-10-21):
+// - The name the browser asked for must be one of MIMIC's own names or addresses, so a website
+//   that points its own name at MIMIC's IP ("DNS rebinding") is refused.
+// - Every POST must carry the header X-MIMIC, which MIMIC's page adds. A browser sends a custom
+//   header to another site only after asking that site first (CORS preflight), which MIMIC never
+//   allows: so websites can't send commands through a visitor's browser.
+// The page files themselves are not checked (they change nothing), so the captive portal's
+// redirects keep working.
+static bool isApiPath(const String &url) {
+  return url.startsWith("/api/") || url == "/status" || url == "/scan" || url == "/save" || url == "/forget";
+}
+
+bool WebPortal::isOwnHost(AsyncWebServerRequest *request) const {
+  String host = request->host();
+  int colon = host.indexOf(':');
+  if (colon >= 0) host.remove(colon);
+  if (!host.length()) return true;  // browsers always send it; only simple tools leave it out
+  // mDNS name, the bare name and the names home routers give it in their own DNS
+  static const char *const NAMES[] = {MDNS_NAME,         MDNS_NAME ".local",       MDNS_NAME ".lan",
+                                      MDNS_NAME ".home", MDNS_NAME ".home.arpa",   MDNS_NAME ".localdomain",
+                                      MDNS_NAME ".fritz.box"};
+  for (const char *name : NAMES) {
+    if (host.equalsIgnoreCase(name)) return true;
+  }
+  return host == wifi_.ip() || host == WiFi.softAPIP().toString();
+}
+
+bool WebPortal::isTrusted(AsyncWebServerRequest *request) const {
+  if (isApiPath(request->url()) && !isOwnHost(request)) return false;
+  if (request->method() == HTTP_POST && !request->hasHeader(COMMAND_HEADER)) return false;
+  return true;
+}
+
 // ---------------------------------------------------------------- routes
 
 void WebPortal::begin() {
+  // Checked before every handler. Uploads are checked again in their chunk handlers, which run
+  // while the body arrives.
+  server.addMiddleware([this](AsyncWebServerRequest *r, ArMiddlewareNext next) {
+    if (!isTrusted(r)) {
+      Serial.printf("[WEB] refused %s %s (host %s)\n", r->methodToString(), r->url().c_str(), r->host().c_str());
+      r->send(403, "text/plain", REFUSED_MESSAGE);
+      return;
+    }
+    next();
+  });
   registerPageRoutes();
   registerStatusRoutes();
   registerWifiRoutes();
@@ -130,6 +177,17 @@ void WebPortal::registerWifiRoutes() {
 }
 
 void WebPortal::registerSystemRoutes() {
+  // Guitar light: on=0|1 (saved; the GT2560 gets it via Light::poll).
+  server.on("/api/light", HTTP_POST, [this](AsyncWebServerRequest *r) {
+    if (r->hasArg("on")) light_.setOn(r->arg("on") == "1");
+    reply(r, true, "");
+  });
+  // Firmware update over Wi-Fi (the ESP only; the GT2560 is updated over USB): a multipart
+  // upload of the .bin made by tools/build_update.ps1.
+  server.on(
+      "/api/update", HTTP_POST, [this](AsyncWebServerRequest *r) { handleUpdateDone(r); },
+      [this](AsyncWebServerRequest *r, const String &fileName, size_t index, uint8_t *data, size_t length,
+             bool final) { handleUpdateChunk(r, fileName, index, data, length, final); });
   server.on("/api/restart", HTTP_POST, [this](AsyncWebServerRequest *r) {
     queue_.stop();
     restartAtMs_ = millis() + RESTART_DELAY_MS;
@@ -268,6 +326,10 @@ void WebPortal::registerSongRoutes() {
 // ---------------------------------------------------------------- deferred work (main loop)
 
 void WebPortal::poll() {
+  if (update_.poll()) {  // FLASH pressed: the new firmware is installed, restart into it
+    queue_.stop();
+    restartAtMs_ = millis() + RESTART_DELAY_MS;
+  }
   startRequestedScan();
   applyPendingWifiChange();
   restartWhenDue();
@@ -349,7 +411,18 @@ void WebPortal::handleStatus(AsyncWebServerRequest *request) {
   j += ",\"heap\":" + String(ESP.getFreeHeap());
   j += ",\"block\":" + String(ESP.getMaxFreeBlockSize());
   j += ",\"up\":" + String(millis() / 1000);
-  j += "}";
+  j += ",\"light\":{\"on\":" + jsonBool(light_.on()) + "},\"host\":\"" MDNS_NAME ".local\"";
+  // Temperatures from the GT2560's thermistor inputs in °C (T0, T1, bed); null = no sensor
+  j += ",\"temps\":[";
+  for (uint8_t i = 0; i < Gt2560Link::TEMPERATURE_COUNT; i++) {
+    int16_t tenths = gt_.connected() ? gt_.temperatureTenths(i) : Gt2560Link::NO_TEMPERATURE;
+    if (i) j += ",";
+    j += tenths == Gt2560Link::NO_TEMPERATURE ? String("null") : String(tenths / 10.0f, 1);
+  }
+  j += "]";
+  // Firmware update: seconds left to press FLASH (0 = not waiting), and the last result
+  j += ",\"update\":" + String(update_.secondsLeft());
+  j += ",\"updateMsg\":\"" + jsonEscape(update_.lastResult()) + "\"}";
   request->send(200, "application/json", j);
 }
 
@@ -454,6 +527,7 @@ void WebPortal::handleScan(AsyncWebServerRequest *request) {
 void WebPortal::handleUploadChunk(AsyncWebServerRequest *request, const String &fileName, size_t index,
                                   uint8_t *data, size_t length, bool final) {
   if (index == 0) {
+    if (!isTrusted(request)) return;  // never stored; the middleware answers 403
     if (uploadOwner_ && uploadOwner_ != request) return;  // busy: handleUploadDone answers with an error
     uploadOwner_ = request;
     uploadOk_ = false;
@@ -486,6 +560,52 @@ void WebPortal::handleUploadDone(AsyncWebServerRequest *request) {
   }
   uploadOwner_ = nullptr;
   reply(request, uploadOk_, uploadOk_ ? "" : uploadError_);
+}
+
+// ---------------------------------------------------------------- firmware update
+
+// Called for every chunk of an uploaded firmware file (see system/FirmwareUpdate.h). The file is
+// written next to the running firmware; it is installed only when someone then presses FLASH on
+// the NodeMCU. A broken upload or a wrong file changes nothing.
+void WebPortal::handleUpdateChunk(AsyncWebServerRequest *request, const String &fileName, size_t index,
+                                  uint8_t *data, size_t length, bool final) {
+  if (index == 0) {
+    if (!isTrusted(request)) return;  // never written; the middleware answers 403
+    if (updateOwner_ && updateOwner_ != request) return;  // busy: handleUpdateDone answers with an error
+    updateOwner_ = request;
+    updateOk_ = false;
+    updateError_ = "";
+    if (player_.playingSong() || player_.testing()) {
+      updateError_ = "Stop the music first.";
+      return;
+    }
+    request->onDisconnect([this, request] {
+      if (updateOwner_ == request) {
+        update_.abort();
+        updateOwner_ = nullptr;
+      }
+    });
+    if (!update_.begin(updateError_)) return;
+    Serial.printf("[UPDATE] file %s\n", fileName.c_str());
+  }
+  if (request != updateOwner_ || updateError_.length()) return;
+  if (length && !update_.write(data, length, updateError_)) return;
+  if (final) updateOk_ = update_.finish(index + length, updateError_);
+}
+
+// Called once the whole request has arrived.
+void WebPortal::handleUpdateDone(AsyncWebServerRequest *request) {
+  if (request != updateOwner_) {
+    reply(request, false, "An update is already in progress");
+    return;
+  }
+  updateOwner_ = nullptr;
+  if (!updateOk_) {
+    update_.abort();
+    reply(request, false, updateError_.length() ? updateError_ : String("The file did not arrive completely"));
+    return;
+  }
+  reply(request, true, "Uploaded. Now press the FLASH button on MIMIC to install it.");
 }
 
 // Captive portal: on the setup hotspot every unknown address (phone connectivity checks

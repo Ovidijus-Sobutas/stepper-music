@@ -18,10 +18,15 @@ const byId = id => document.getElementById(id);
 const LIST_TIMEOUT_MS = SETTINGS.network.listTimeoutMs;
 const RETRY_DELAY_MS = SETTINGS.network.retryDelayMs;
 
+// MIMIC only takes commands (POST) that carry this header: other websites can't add it to
+// requests they send through the browser, so only this page can control MIMIC.
+const COMMAND_HEADER = { 'X-MIMIC': '1' };
+
 function request(url, options, timeoutMs) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs || SETTINGS.network.requestTimeoutMs);
   const fetchOptions = Object.assign({ signal: controller.signal, cache: 'no-store' }, options || {});
+  if (fetchOptions.method === 'POST') fetchOptions.headers = Object.assign({}, fetchOptions.headers, COMMAND_HEADER);
   return fetch(url, fetchOptions).finally(() => clearTimeout(timer));
 }
 
@@ -138,12 +143,49 @@ function refreshStatus() {
   getJson('/status', SETTINGS.network.statusTimeoutMs)
     .then(status => {
       playerStatus = status;
+      markLive();
       showNowPlaying(status);
       showQueue(status.queue || {});
       showConnection(status);
+      showLight(status.light);
     })
     .catch(() => { byId('playerState').textContent = 'No connection to the player'; })
     .finally(() => { statusRequestBusy = false; });
+}
+
+// Live indicator: the dots blink green on every fresh /status answer. After LIVE_STALE_MS
+// without one they turn red and count the seconds, so it is always clear whether the page is
+// up to date, without reloading it.
+const LIVE_STALE_MS = 4000;
+let lastStatusMs = 0;
+
+function markLive() {
+  lastStatusMs = Date.now();
+  document.querySelectorAll('.live-dot').forEach(dot => {
+    dot.classList.remove('blink');
+    void dot.offsetWidth;  // restarts the blink animation
+    dot.classList.add('blink');
+  });
+  showLive();
+}
+
+function showLive() {
+  const age = Date.now() - lastStatusMs;
+  const stale = lastStatusMs > 0 && age > LIVE_STALE_MS;
+  document.querySelectorAll('.live-dot').forEach(dot => {
+    dot.classList.toggle('ok', lastStatusMs > 0 && !stale);
+    dot.classList.toggle('stale', stale);
+  });
+  byId('liveIndicator').classList.toggle('bad', stale);
+  byId('liveText').textContent = !lastStatusMs ? 'connecting…'
+    : stale ? 'no answer for ' + Math.round(age / 1000) + ' s' : 'live' + temperatureText();
+}
+
+// Temperature sensors on the GT2560 (driver heatsink / motors): " · 34 °C", several as
+// " · 34 · 41 °C". Empty sockets are left out.
+function temperatureText() {
+  const temps = (playerStatus.temps || []).filter(t => t !== null);
+  return temps.length ? ' · ' + temps.map(t => Math.round(t)).join(' · ') + ' °C' : '';
 }
 
 function showNowPlaying(status) {
@@ -193,7 +235,7 @@ function showConnection(status) {
   wifi.textContent = status.wifi + (status.ssid ? ' · ' + status.ssid : '') + (status.rssi ? ' · ' + status.rssi + ' dBm' : '');
   wifi.className = connected ? 'ok' : 'bad';
   byId('networkAddress').textContent = connected
-    ? status.ip + ' · musicplayer.local'
+    ? status.ip + (status.host ? ' · ' + status.host : '')
     : (status.ap ? 'hotspot ' + status.ap : '-');
   const gt = byId('gt2560Status');
   gt.textContent = status.gt ? 'connected · v' + status.gtver : 'NOT CONNECTED';
@@ -227,6 +269,37 @@ function setUpPlayerControls() {
   document.querySelectorAll('[data-motor]').forEach(button => {
     button.onclick = () => testMotor(button.dataset.motor);
   });
+  byId('lightButton').onclick = toggleLight;
+}
+
+// Guitar light (12 V strip on the GT2560's FAN output). The player saves the setting, so it is
+// the same after a power cut.
+// The page shows a change at once and ignores the player's status for a moment, so a status
+// that was already on its way doesn't flip the button back.
+const LIGHT_HOLD_MS = 2000;
+let lightShown = null;
+let lightHoldUntil = 0;
+
+function toggleLight() {
+  if (lightShown === null) return;  // no status from the player yet
+  lightShown = !lightShown;
+  lightHoldUntil = Date.now() + LIGHT_HOLD_MS;
+  drawLight();
+  callApi('light', { on: lightShown ? 1 : 0 }, null);
+}
+
+function showLight(light) {
+  if (!light || Date.now() < lightHoldUntil) return;
+  lightShown = light.on;
+  drawLight();
+}
+
+// Green "Turn on" / red "Turn off".
+function drawLight() {
+  const button = byId('lightButton');
+  button.textContent = lightShown ? 'Turn off' : 'Turn on';
+  button.className = lightShown ? 'light-off' : 'light-on';
+  byId('lightState').textContent = lightShown ? 'On' : 'Off';
 }
 
 // =====================================================================================
@@ -260,7 +333,7 @@ function describeLoadError(error) {
   return 'Could not show the song list (' + (error && error.message ? error.message : error) + ').';
 }
 
-// "spooky skel" finds "Spooky_Scary_Skeletons": case, "_" and "-" are ignored, every word must match.
+// "kleine nacht" finds "Eine_kleine_Nachtmusik": case, "_" and "-" are ignored, every word must match.
 function simplifyForSearch(text) {
   return text.toLowerCase().replace(/[_-]+/g, ' ');
 }
@@ -316,57 +389,65 @@ function restoreDemoSongs(event) {
 
 // A .mid file opens the Convert MIDI card (convert.js): instruments and settings are chosen
 // there and it is converted to .stepper here in the browser. A .stepper file is uploaded as it is.
-// Resolves with { blob, name, info } to upload, or null when the conversion was cancelled.
-async function prepareUpload(file) {
+// Resolves with a list of { blob, name, info } to upload (the Convert card may hand over one
+// song or several), or an empty list when the conversion was cancelled.
+async function prepareUploads(file) {
   const isMidi = /\.midi?$/i.test(file.name);
-  if (!isMidi) return { blob: file, name: file.name.replace(/\.[^.]*$/, ''), info: '' };
-  return openConverter(file);
+  if (!isMidi) return [{ blob: file, name: file.name.replace(/\.[^.]*$/, ''), info: '' }];
+  const result = await openConverter(file);
+  if (!result) return [];
+  return Array.isArray(result) ? result : [result];
+}
+
+// One song to the player. XMLHttpRequest instead of fetch because only it reports upload
+// progress. Resolves when done, whether it worked or not (the toast says which).
+function uploadSong(upload, label) {
+  return new Promise(resolve => {
+    const form = new FormData();
+    form.append('file', upload.blob, upload.name + '.stepper');
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/upload?name=' + encodeURIComponent(upload.name));
+    xhr.setRequestHeader('X-MIMIC', '1');
+    xhr.timeout = SETTINGS.network.uploadTimeoutMs;
+    byId('uploadBar').hidden = false;
+    byId('uploadProgress').style.width = '0';
+    xhr.upload.onprogress = event => {
+      if (event.lengthComputable) byId('uploadProgress').style.width = (100 * event.loaded / event.total) + '%';
+    };
+    xhr.onload = () => {
+      if (xhr.status === 200) showToast('Added "' + upload.name + '"' + upload.info);
+      else showToast('"' + upload.name + '": ' + xhr.responseText);
+      resolve();
+    };
+    xhr.onerror = xhr.ontimeout = () => {
+      showToast('"' + upload.name + '": upload failed');
+      resolve();
+    };
+    showToast('Uploading "' + upload.name + '"' + upload.info + '… ' + label);
+    xhr.send(form);
+  });
 }
 
 // Uploads the chosen files one after another (the player stores one upload at a time).
-// XMLHttpRequest instead of fetch because only it reports upload progress.
-async function uploadFiles(files, index) {
-  if (index >= files.length) {
-    byId('uploadBar').hidden = true;
-    byId('songFileInput').value = '';
-    loadSongs();
-    return;
+async function uploadFiles(files) {
+  for (let index = 0; index < files.length; index++) {
+    const file = files[index];
+    let uploads;
+    try {
+      uploads = await prepareUploads(file);
+    } catch (error) {
+      showToast('"' + file.name + '": ' + error.message);
+      continue;
+    }
+    for (let i = 0; i < uploads.length; i++) {
+      const label = uploads.length > 1 ? '(' + (i + 1) + ' of ' + uploads.length + ')'
+        : '(' + (index + 1) + ' of ' + files.length + ')';
+      await uploadSong(uploads[i], label);
+    }
   }
-  const file = files[index];
-  const next = () => uploadFiles(files, index + 1);
-  let upload;
-  try {
-    upload = await prepareUpload(file);
-  } catch (error) {
-    showToast('"' + file.name + '": ' + error.message);
-    next();
-    return;
-  }
-  if (!upload) {  // conversion cancelled
-    next();
-    return;
-  }
-  const form = new FormData();
-  form.append('file', upload.blob, upload.name + '.stepper');
-  const xhr = new XMLHttpRequest();
-  xhr.open('POST', '/api/upload?name=' + encodeURIComponent(upload.name));
-  xhr.timeout = SETTINGS.network.uploadTimeoutMs;
-  byId('uploadBar').hidden = false;
-  byId('uploadProgress').style.width = '0';
-  xhr.upload.onprogress = event => {
-    if (event.lengthComputable) byId('uploadProgress').style.width = (100 * event.loaded / event.total) + '%';
-  };
-  xhr.onload = () => {
-    if (xhr.status === 200) showToast('Added "' + upload.name + '"' + upload.info);
-    else showToast('"' + upload.name + '": ' + xhr.responseText);
-    next();
-  };
-  xhr.onerror = xhr.ontimeout = () => {
-    showToast('"' + upload.name + '": upload failed');
-    next();
-  };
-  showToast('Uploading "' + upload.name + '"' + upload.info + '… (' + (index + 1) + ' of ' + files.length + ')');
-  xhr.send(form);
+  byId('uploadBar').hidden = true;
+  byId('songFileInput').value = '';
+  loadSongs();
 }
 
 function setUpSongs() {
@@ -380,7 +461,7 @@ function setUpSongs() {
   };
   byId('restoreDemosLink').onclick = restoreDemoSongs;
   byId('songFileInput').onchange = event => {
-    if (event.target.files.length) uploadFiles(event.target.files, 0);
+    if (event.target.files.length) uploadFiles([...event.target.files]);
   };
 }
 
@@ -690,6 +771,108 @@ function setUpSettings() {
     if (confirm('Restart the player? The music stops.')) callApi('restart');
   };
   byId('factoryResetButton').onclick = factoryReset;
+  setUpFirmwareUpdate();
+}
+
+// Firmware update: the .bin (from tools/build_update.ps1) goes to /api/update, MIMIC restarts
+// into it, and the page reloads itself once MIMIC answers again, so the new page loads too.
+function setUpFirmwareUpdate() {
+  const input = byId('updateFileInput');
+  const button = byId('updateButton');
+  byId('updateSection').ontoggle = () => {
+    if (!byId('updateSection').open) return;
+    getJson('/api/info', SETTINGS.network.listTimeoutMs)
+      .then(info => { byId('updateInfo').textContent = 'Installed: Wi-Fi board ' + info.fw + ' · motor board ' + (info.gtver || '?'); })
+      .catch(() => { byId('updateInfo').textContent = ''; });
+  };
+  input.onchange = () => { button.disabled = !input.files.length; };
+  button.onclick = () => {
+    const file = input.files[0];
+    if (!file) return;
+    if (!/\.bin$/i.test(file.name)) {
+      showToast('Choose the firmware file (.bin)');
+      return;
+    }
+    if (!confirm('Install "' + file.name + '"? MIMIC restarts afterwards. Songs and settings are kept.')) return;
+    uploadFirmware(file);
+  };
+}
+
+function uploadFirmware(file) {
+  const button = byId('updateButton');
+  const failed = message => {
+    showToast(message);
+    button.disabled = false;
+    byId('updateBar').hidden = true;
+  };
+  button.disabled = true;
+  const form = new FormData();
+  form.append('firmware', file, file.name);
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', '/api/update');
+  xhr.setRequestHeader('X-MIMIC', '1');
+  xhr.timeout = SETTINGS.network.updateTimeoutMs;
+  byId('updateBar').hidden = false;
+  byId('updateProgress').style.width = '0';
+  byId('updateNote').textContent = 'Uploading… keep this page open';
+  xhr.upload.onprogress = event => {
+    if (event.lengthComputable) byId('updateProgress').style.width = (100 * event.loaded / event.total) + '%';
+  };
+  xhr.onload = () => {
+    if (xhr.status !== 200) {
+      byId('updateNote').textContent = '';
+      return failed(xhr.responseText || 'Update failed');
+    }
+    watchUpdateConfirmation();
+  };
+  xhr.onerror = xhr.ontimeout = () => {
+    byId('updateNote').textContent = '';
+    failed('The upload broke off. The old version is still running.');
+  };
+  xhr.send(form);
+}
+
+// The upload is on MIMIC; it is installed only after a press of the FLASH button on the
+// NodeMCU (or dropped after a minute). Shows the countdown, then the result.
+function watchUpdateConfirmation() {
+  const note = byId('updateNote');
+  const done = message => {
+    clearInterval(timer);
+    note.textContent = message;
+    byId('updateButton').disabled = false;
+    byId('updateBar').hidden = true;
+  };
+  let sawWaiting = false;
+  const timer = setInterval(() => {
+    getJson('/status', SETTINGS.network.statusTimeoutMs)
+      .then(status => {
+        if (status.update > 0) {
+          sawWaiting = true;
+          note.textContent = 'Uploaded. Press the FLASH button on MIMIC to install it (' + status.update + ' s left).';
+        } else if (/^Installing/.test(status.updateMsg)) {
+          done(status.updateMsg);
+          reloadWhenBack();
+        } else {
+          done(status.updateMsg || 'The update was not installed.');
+        }
+      })
+      .catch(() => {  // no answer: MIMIC is restarting into the new version
+        if (!sawWaiting) return;
+        done('Installing the update, MIMIC restarts…');
+        reloadWhenBack();
+      });
+  }, 1000);
+}
+
+// After the restart: wait until MIMIC answers again, then load the page fresh.
+function reloadWhenBack() {
+  const startedMs = Date.now();
+  const timer = setInterval(() => {
+    if (Date.now() - startedMs < 5000) return;  // still restarting
+    getJson('/status', SETTINGS.network.statusTimeoutMs)
+      .then(() => { clearInterval(timer); location.reload(); })
+      .catch(() => {});
+  }, 1500);
 }
 
 // =====================================================================================
@@ -722,3 +905,4 @@ refreshStatus();
 loadSongs();      // loads the playlists too once the songs are in
 loadSound();
 setInterval(refreshStatus, SETTINGS.status.refreshEveryMs);
+setInterval(showLive, 1000);  // counts the seconds while the player doesn't answer

@@ -70,6 +70,7 @@ void Console::printHelp() {
   Serial.println(F("  wifi forget       erase all saved networks, open the setup hotspot"));
   Serial.println(F("                    (same as holding FLASH for 10 s)"));
   Serial.println(F("System:"));
+  Serial.println(F("  light on|off         guitar light on the GT2560 FAN output (saved)"));
   Serial.println(F("  restart           restart the ESP8266"));
   Serial.println(F("  factory reset     erase songs, playlists, networks, settings; restart"));
   Serial.println(F("Link:"));
@@ -121,6 +122,10 @@ bool Console::runMusicCommand(const char *command, char *arg) {
 bool Console::runSystemCommand(const char *command, char *arg) {
   if (!strcmp(command, "wifi")) {
     runWifiCommand(arg);
+  } else if (!strcmp(command, "light")) {  // light on | off
+    if (arg && !strcmp(arg, "on")) light_.setOn(true);
+    else if (arg && !strcmp(arg, "off")) light_.setOn(false);
+    else Serial.printf("[LIGHT] %s (light on | off)\n", light_.on() ? "on" : "off");
   } else if (!strcmp(command, "restart")) {
     queue_.stop();
     restartAtMs_ = millis() + RESTART_DELAY_MS;

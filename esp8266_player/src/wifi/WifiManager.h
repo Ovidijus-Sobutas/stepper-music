@@ -1,7 +1,7 @@
 // Owns the Wi-Fi credentials and connection. Nothing else touches them.
 //  - Up to MAX_NETWORKS saved networks (newest first) in /config/wifi.txt. With several, a scan
 //    picks the strongest one in range; if it cannot connect, the next one is tried.
-//  - No saved network, or not connected for a while: opens the setup hotspot MusicPlayer-XXXX at
+//  - No saved network, or not connected for a while: opens the setup hotspot MIMIC at
 //    192.168.4.1 with a DNS server that answers every name (the web portal serves the setup page).
 //  - Hold the FLASH button for WIFI_RESET_HOLD_MS: all networks are erased and the hotspot opens.
 // Everything that changes the radio runs in poll() (main loop), never in a web handler.
@@ -31,6 +31,8 @@ public:
   String ip() const;
   int rssi() const;
   int resetCountdown() const;  // seconds left while FLASH is held, -1 otherwise
+  // Off while a firmware update waits for FLASH (the button confirms the update then).
+  void setResetButtonEnabled(bool enabled) { resetButtonEnabled_ = enabled; }
 
   uint8_t networkCount() const { return networkCount_; }
   const char *networkName(uint8_t i) const { return i < networkCount_ ? networks_[i].ssid : ""; }
@@ -76,5 +78,6 @@ private:
 
   bool buttonHeld_ = false;
   bool resetDone_ = false;  // this press already reset: wait for the release
+  bool resetButtonEnabled_ = true;
   uint32_t buttonSinceMs_ = 0;
 };

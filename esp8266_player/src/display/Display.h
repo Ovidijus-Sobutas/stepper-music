@@ -9,15 +9,17 @@
 #include "../music/Player.h"
 #include "../wifi/WifiManager.h"
 #include "../music/Queue.h"
+#include "../system/FirmwareUpdate.h"
 
 class Display {
 public:
   void begin();
   void showBoot();
-  void update(const Player &player, const Gt2560Link &gt, const WifiManager &wifi, const Queue &queue);  // call every loop
+  void update(const Player &player, const Gt2560Link &gt, const WifiManager &wifi, const Queue &queue,
+              const FirmwareUpdate &update);  // call every loop
 
 private:
-  enum class Screen : uint8_t { IDLE, SONG, TEST, RESET_COUNTDOWN, WIFI_SETUP, UP_NEXT };
+  enum class Screen : uint8_t { IDLE, SONG, TEST, RESET_COUNTDOWN, WIFI_SETUP, UP_NEXT, UPDATE_CONFIRM };
 
   static Screen chooseScreen(int resetCountdown, const Player &player, const WifiManager &wifi, const Queue &queue);
   static uint32_t layoutSignature(Screen screen, int resetCountdown, const Player &player, const Gt2560Link &gt,
@@ -33,6 +35,7 @@ private:
   void drawTest(const Player &player);
   void drawSetup(const WifiManager &wifi);
   void drawResetCountdown(int seconds);
+  void drawUpdateConfirm(int seconds);
   void drawHeader(const char *title);
 
   uint32_t lastDrawMs_ = 0;

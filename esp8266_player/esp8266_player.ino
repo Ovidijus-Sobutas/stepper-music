@@ -4,7 +4,7 @@
  * Keeps the songs and playlists in flash (LittleFS), serves the web page, shows status on the
  * OLED and streams each song's notes over a framed serial link (D5 = RX, D6 = TX, via the level
  * shifter) to the GT2560, which plays them on five stepper motors. Wi-Fi is set up from a phone
- * through the MusicPlayer-XXXX hotspot; hold FLASH for 10 s to reset it.
+ * through the MIMIC hotspot; hold FLASH for 10 s to reset it.
  * USB (Serial, 115200) is the debug log and a console ("help"). See docs/PLAN.md.
  *
  * Everything runs from loop(): every module has a poll() that never blocks, because the link
@@ -20,6 +20,8 @@
 #include "src/display/Display.h"
 #include "src/wifi/WifiManager.h"
 #include "src/web/WebPortal.h"
+#include "src/system/Light.h"
+#include "src/system/FirmwareUpdate.h"
 
 Gt2560Link gt2560;
 SongLibrary library;
@@ -27,8 +29,10 @@ Sound sound;
 Player player(gt2560, library, sound);
 Queue queue(player, library);
 WifiManager wifi;
-WebPortal webPortal(wifi, gt2560, player, library, sound, queue);
-Console console(gt2560, player, wifi, queue);
+Light light(gt2560);
+FirmwareUpdate firmwareUpdate;
+WebPortal webPortal(wifi, gt2560, player, library, sound, queue, light, firmwareUpdate);
+Console console(gt2560, player, wifi, queue, light);
 Display display;
 
 static bool startupReportPending = true;
@@ -39,7 +43,7 @@ static const uint32_t LOOP_PAUSE_WORTH_REPORTING_MS = 50;
 
 static void printStartupReport() {
   Serial.println();
-  Serial.println(F("Music Player"));
+  Serial.println(F("MIMIC music player"));
   Serial.println(F("ESP8266"));
   Serial.printf("Firmware: %s\n\n", FW_VERSION);
   Serial.println(F("OLED: INITIALISED (SPI, cannot be detected; check the screen)"));
@@ -65,6 +69,7 @@ void setup() {
   library.begin();  // mounts LittleFS; first start: copies the demo songs into flash
   sound.begin();    // saved sound style (sent to the GT2560 once it answers)
   queue.begin();    // repeat / rest settings
+  light.begin();    // guitar light on/off (sent to the GT2560 once it answers)
   wifi.begin();
   webPortal.begin();
   bootMs = millis();
@@ -90,11 +95,13 @@ void loop() {
   gt2560.poll();
   player.poll();
   queue.poll();
+  light.poll();
+  wifi.setResetButtonEnabled(!firmwareUpdate.waiting());  // FLASH confirms the update meanwhile
   wifi.poll();
   webPortal.poll();
   console.poll();
   // The boot screen stays until the startup report (GT2560 answered, or STARTUP_REPORT_WAIT_MS).
-  if (!startupReportPending) display.update(player, gt2560, wifi, queue);
+  if (!startupReportPending) display.update(player, gt2560, wifi, queue, firmwareUpdate);
 
   if (startupReportPending && (gt2560.gtVersion()[0] || millis() - bootMs > STARTUP_REPORT_WAIT_MS)) {
     startupReportPending = false;

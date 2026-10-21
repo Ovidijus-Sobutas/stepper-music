@@ -16,6 +16,7 @@ const SETTINGS = Object.freeze({
     listTimeoutMs: 6000,      // longer JSON answers: songs, playlists, sound, info, Wi-Fi scan
     statusTimeoutMs: 3000,    // the once-a-second status poll
     uploadTimeoutMs: 60000,   // one song upload (a 70 KB song takes a few seconds)
+    updateTimeoutMs: 600000,  // a firmware update (~600 KB; minutes on weak Wi-Fi)
     retryDelayMs: 3000,       // retry a failed list load after this long
   },
 

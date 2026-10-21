@@ -12,7 +12,7 @@ static const uint32_t RESET_COUNTDOWN_AFTER_MS = 1000;  // a short press of FLAS
 
 void WifiManager::begin() {
   pinMode(WIFI_RESET_BUTTON_PIN, INPUT_PULLUP);
-  snprintf(apName_, sizeof(apName_), WIFI_AP_PREFIX "%04X", (unsigned)(ESP.getChipId() & 0xFFFF));
+  strlcpy(apName_, WIFI_AP_NAME, sizeof(apName_));
 
   WiFi.persistent(false);  // credentials live in our own file, not in the SDK's flash area
   WiFi.setAutoReconnect(true);
@@ -231,6 +231,11 @@ void WifiManager::poll() {
 
 // FLASH button held for WIFI_RESET_HOLD_MS -> erase all saved networks (once per press).
 void WifiManager::pollResetButton(uint32_t now) {
+  if (!resetButtonEnabled_) {  // a firmware update waits for FLASH: this press is not a Wi-Fi reset
+    buttonHeld_ = false;
+    resetDone_ = true;  // and the press must be released before a new one counts
+    return;
+  }
   bool pressed = digitalRead(WIFI_RESET_BUTTON_PIN) == LOW;
   if (pressed && !buttonHeld_) {
     buttonHeld_ = true;

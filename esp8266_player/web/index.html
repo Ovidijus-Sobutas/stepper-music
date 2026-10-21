@@ -8,12 +8,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Music Player</title>
+  <title>MIMIC</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <main>
-  <h1>&#9835; Music Player</h1>
+  <!-- The dot blinks on every update from the player and turns red when it stops answering -->
+  <header class="title-row">
+    <h1>&#9835; MIMIC</h1>
+    <span id="liveIndicator" class="live"><span class="live-dot"></span><span id="liveText">connecting…</span></span>
+  </header>
 
   <!-- Now playing, transport buttons, play queue -->
   <section class="card">
@@ -147,6 +151,15 @@
     </div>
   </section>
 
+  <!-- Guitar light: LED strip on the GT2560's FAN output (/api/light), remembered after power-off -->
+  <section class="card">
+    <div class="row">
+      <h2 class="no-gap">Light</h2>
+      <button id="lightButton">…</button>
+    </div>
+    <div class="muted" id="lightState">…</div>
+  </section>
+
   <!-- Motor test: data-motor = the "motor" parameter of /api/test -->
   <section class="card">
     <h2>Motor test</h2>
@@ -163,7 +176,7 @@
   <!-- Settings: connection status, Wi-Fi networks, about, restart / factory reset -->
   <section class="card">
     <h2>Settings</h2>
-    <div class="row"><span>Wi-Fi</span><span id="wifiStatus">…</span></div>
+    <div class="row"><span>Wi-Fi</span><span><span class="live-dot"></span><span id="wifiStatus">…</span></span></div>
     <div class="row"><span>Address</span><span id="networkAddress">…</span></div>
     <div class="row"><span>GT2560</span><span id="gt2560Status">…</span></div>
 
@@ -186,6 +199,17 @@
     <details id="aboutSection" class="gap-above">
       <summary>About this player</summary>
       <div id="playerInfo" class="muted">Loading…</div>
+    </details>
+
+    <details id="updateSection" class="gap-above">
+      <summary>Firmware update</summary>
+      <div class="muted gap-above" id="updateInfo">…</div>
+      <label for="updateFileInput">Firmware file (.bin)</label>
+      <input type="file" id="updateFileInput" accept=".bin">
+      <button class="wide" id="updateButton" disabled>Install update</button>
+      <div class="progress-bar" id="updateBar" hidden><div id="updateProgress"></div></div>
+      <div class="gap-above" id="updateNote"><b></b></div>
+      <div class="muted gap-above">Updates the Wi-Fi board and this page. After the upload, <b>press the FLASH button</b> on the NodeMCU (the small board with the antenna) within a minute to install it; without the press nothing changes. Songs, playlists, Wi-Fi and settings are kept. The motor board (GT2560) is updated over USB.</div>
     </details>
 
     <details class="gap-above">

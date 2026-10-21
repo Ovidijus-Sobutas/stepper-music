@@ -12,9 +12,12 @@
 #include "src/motors/MotorManager.h"
 #include "src/comm/EspLink.h"
 #include "src/music/MusicEngine.h"
+#include "src/light/Light.h"
+#include "src/temp/Thermistors.h"
 
 void setup() {
   motorsInitSafe();  // first: heaters off, drivers disabled
+  lightBegin();      // the guitar light as it was before the power was cut
 
   Serial.begin(USB_BAUD);
   Serial.println();
@@ -46,5 +49,6 @@ static void logStatusIfDue() {
 void loop() {
   esplink::poll();
   engine::update();
+  thermistorsUpdate();
   logStatusIfDue();
 }

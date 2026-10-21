@@ -24,8 +24,6 @@ void motorsInitSafe() {
     pinMode(DIR_PINS[i], OUTPUT);
   }
   enabledMotorsMask = 0;
-  pinMode(FAN_PIN, OUTPUT);
-  digitalWrite(FAN_PIN, HIGH);
   toneInit();
 }
 

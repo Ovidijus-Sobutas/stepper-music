@@ -2,7 +2,7 @@
 // Pins verified against Marlin pins_GT2560_REV_A.h and the stepper_music project.
 #pragma once
 
-#define FW_VERSION "0.6.0"  // reported in BOOT and VER replies and on the USB log
+#define FW_VERSION "0.7.0"  // reported in BOOT and VER replies and on the USB log
 
 // ---------------------------------------------------------------------------------------------
 // Serial ports and the link to the ESP8266 (protocol: docs/PLAN.md 5.3)
@@ -75,5 +75,22 @@
 // Heaters (hotend 1, hotend 2, bed): forced LOW at boot and never switched on.
 #define HEATER_PINS {2, 3, 4}
 
-// Board cooling fan, kept on while powered (same as the stepper_music firmware).
-#define FAN_PIN 7
+// The FAN output (D7, 12 V switched by a transistor) drives the guitar light: brightness
+// 0..255 from the LIGHT command, kept in EEPROM at this address (see light/Light.h). The
+// board's other fan headers are not switched (always 12 V).
+#define LIGHT_PIN 7
+#define LIGHT_EEPROM_ADDRESS 0
+
+// Temperature sensors on the thermistor inputs T0, T1 and bed (pins from Marlin's
+// pins_GT2560_REV_A.h). 100 kOhm NTC thermistors (Marlin sensor type 1) against the board's
+// 4.7 kOhm pull-ups. Only read, for the motor/driver temperature: the heaters stay off.
+#define THERMISTOR_T0_PIN A8
+#define THERMISTOR_T1_PIN A9
+#define THERMISTOR_BED_PIN A10
+#define THERMISTOR_PULLUP_OHMS 4700.0f
+#define THERMISTOR_NOMINAL_OHMS 100000.0f  // at THERMISTOR_NOMINAL_C
+#define THERMISTOR_NOMINAL_C 25.0f
+#define THERMISTOR_BETA 4092.0f
+#define THERMISTOR_ADC_OPEN 1015           // at or above: no sensor in the socket
+#define THERMISTOR_ADC_SHORT 5             // at or below: shorted
+#define THERMISTOR_READ_EVERY_MS 200       // one input per step: each one every 0.6 s

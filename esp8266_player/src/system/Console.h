@@ -7,11 +7,12 @@
 #include "../music/Player.h"
 #include "../wifi/WifiManager.h"
 #include "../music/Queue.h"
+#include "Light.h"
 
 class Console {
 public:
-  Console(Gt2560Link &gt, Player &player, WifiManager &wifi, Queue &queue)
-      : gt_(gt), player_(player), wifi_(wifi), queue_(queue) {}
+  Console(Gt2560Link &gt, Player &player, WifiManager &wifi, Queue &queue, Light &light)
+      : gt_(gt), player_(player), wifi_(wifi), queue_(queue), light_(light) {}
   void poll();  // call every loop
 
 private:
@@ -31,6 +32,7 @@ private:
   Player &player_;
   WifiManager &wifi_;
   Queue &queue_;
+  Light &light_;
   char lineBuffer_[96];
   uint8_t lineLength_ = 0;
   uint32_t restartAtMs_ = 0;  // 0 = no restart planned

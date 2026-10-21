@@ -8,6 +8,8 @@
 #include "../motors/MotorManager.h"
 #include "../motors/ToneGenerator.h"
 #include "../music/MusicEngine.h"
+#include "../light/Light.h"
+#include "../temp/Thermistors.h"
 
 namespace esplink {
 
@@ -96,9 +98,11 @@ static void handleNote(const link::Frame &f, uint8_t seq) {  // N,seq,t,motor,no
   else sendFormatted("ERR,%u,%s", seq, engine::freeSlots() ? "STATE" : "FULL");
 }
 
+// The heartbeat reply also carries the 3 temperatures (0.1 °C; -999 = no sensor).
 static void handlePing(uint8_t seq) {
-  sendFormatted("PONG,%u,%s,%u,%lu", seq, engine::stateName(), engine::freeSlots(),
-                (unsigned long)engine::songMs());
+  sendFormatted("PONG,%u,%s,%u,%lu,%d,%d,%d", seq, engine::stateName(), engine::freeSlots(),
+                (unsigned long)engine::songMs(), thermistorTenths(0), thermistorTenths(1),
+                thermistorTenths(2));
 }
 
 static void handleStatus(uint8_t seq) {  // link and board health
@@ -216,6 +220,13 @@ static void handleCommand(const link::Frame &f, uint8_t seq) {
     toneSetLevel((uint8_t)fieldAsUint(f, 2));
     replyOkOrStateError(seq, true);
   } else if (f.is("CFG")) handleConfig(f, seq);
+  else if (f.is("LIGHT")) {  // LIGHT,seq,level 0..255
+    if (f.count < 3 || fieldAsUint(f, 2) > 255) sendFormatted("ERR,%u,ARG", seq);
+    else {
+      lightSet((uint8_t)fieldAsUint(f, 2));
+      replyOkOrStateError(seq, true);
+    }
+  }
   else if (f.is("TEST")) {  // TEST,seq,motor,note,ms
     replyOkOrStateError(seq, engine::playTestTone((uint8_t)fieldAsUint(f, 2), (uint8_t)fieldAsUint(f, 3),
                                                   (uint16_t)fieldAsUint(f, 4)));
