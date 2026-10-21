@@ -30,4 +30,4 @@ here so the source of each file stays known.
 4. Compile and flash the ESP8266, then press "Restore demo songs" on the page (new demos are
    only copied automatically on the very first start).
 
-Your own songs that may not be published belong in `songs/private/`, which git ignores.
+Your own songs belong in `songs/private/`, which git ignores.

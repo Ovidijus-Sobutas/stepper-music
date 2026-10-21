@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="540" viewBox="0 0 840 540" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13">
+  <!-- MIMIC wiring overview (drawn for this project, CC0). -->
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="840" height="540" rx="12" fill="#ffffff"/>
+
+  <text x="420" y="40" font-size="20" font-weight="700" fill="#18181b">MIMIC wiring overview</text>
+  <text x="420" y="62" fill="#52525b">red = power · dark = ground · blue = data</text>
+
+  <!-- power supply -->
+  <rect x="20" y="30" width="190" height="56" rx="8" fill="#fee2e2" stroke="#dc2626" stroke-width="1.5"/>
+  <text x="115" y="54" text-anchor="middle" font-weight="700" fill="#18181b">12 V power supply</text>
+  <text x="115" y="73" text-anchor="middle" fill="#52525b">about 5 A</text>
+  <line x1="110" y1="86" x2="110" y2="195" stroke="#dc2626" stroke-width="2.5"/>
+
+  <!-- GT2560 -->
+  <rect x="20" y="130" width="340" height="260" rx="10" fill="#f4f4f5" stroke="#52525b" stroke-width="1.5"/>
+  <text x="200" y="152" text-anchor="middle" font-weight="700" font-size="15" fill="#18181b">GT2560 Rev A</text>
+  <text x="200" y="170" text-anchor="middle" fill="#52525b">plays the notes, drives the motors</text>
+
+  <rect x="40" y="195" width="140" height="40" rx="6" fill="#ffffff" stroke="#a1a1aa"/>
+  <text x="110" y="220" text-anchor="middle" fill="#18181b">DC IN 12 V</text>
+
+  <rect x="40" y="250" width="140" height="50" rx="6" fill="#ffffff" stroke="#a1a1aa"/>
+  <text x="110" y="270" text-anchor="middle" fill="#18181b">5 stepper drivers</text>
+  <text x="110" y="288" text-anchor="middle" fill="#52525b">X · Y · Z · E0 · E1</text>
+
+  <rect x="40" y="315" width="140" height="50" rx="6" fill="#ffffff" stroke="#a1a1aa"/>
+  <text x="110" y="335" text-anchor="middle" fill="#18181b">PWM FAN header</text>
+  <text x="110" y="353" text-anchor="middle" fill="#52525b">switched by D7</text>
+
+  <rect x="200" y="195" width="140" height="170" rx="6" fill="#ffffff" stroke="#a1a1aa"/>
+  <text x="270" y="213" text-anchor="middle" font-weight="600" fill="#18181b">LCD ENCODER</text>
+  <text x="332" y="229" text-anchor="end" fill="#18181b">5V</text>
+  <text x="332" y="254" text-anchor="end" fill="#18181b">GND</text>
+  <text x="332" y="284" text-anchor="end" fill="#18181b">D18 (TX1)</text>
+  <text x="332" y="314" text-anchor="end" fill="#18181b">D19 (RX1)</text>
+  <text x="332" y="349" text-anchor="end" fill="#18181b">5V + GND</text>
+
+  <!-- motors and light -->
+  <path d="M40,275 H30 V430" fill="none" stroke="#18181b" stroke-width="2"/>
+  <rect x="20" y="430" width="160" height="56" rx="8" fill="#ecfccb" stroke="#65a30d" stroke-width="1.5"/>
+  <text x="100" y="454" text-anchor="middle" font-weight="700" fill="#18181b">5 stepper motors</text>
+  <text x="100" y="473" text-anchor="middle" fill="#52525b">on the guitar</text>
+
+  <path d="M150,365 V410 H270 V430" fill="none" stroke="#dc2626" stroke-width="2"/>
+  <rect x="200" y="430" width="180" height="56" rx="8" fill="#fef9c3" stroke="#ca8a04" stroke-width="1.5"/>
+  <text x="290" y="454" text-anchor="middle" font-weight="700" fill="#18181b">12 V LED (light)</text>
+  <text x="290" y="473" text-anchor="middle" fill="#52525b">1 kΩ resistor across it</text>
+
+  <!-- level shifter -->
+  <rect x="420" y="195" width="140" height="135" rx="6" fill="#ffffff" stroke="#52525b" stroke-width="1.5"/>
+  <text x="490" y="183" text-anchor="middle" font-weight="600" fill="#18181b">Level shifter</text>
+  <text x="428" y="229" fill="#18181b">HV</text>
+  <text x="428" y="254" fill="#18181b">GND</text>
+  <text x="428" y="284" fill="#18181b">HV1</text>
+  <text x="428" y="314" fill="#18181b">HV2</text>
+  <text x="552" y="229" text-anchor="end" fill="#18181b">LV</text>
+  <text x="552" y="254" text-anchor="end" fill="#18181b">GND</text>
+  <text x="552" y="284" text-anchor="end" fill="#18181b">LV1</text>
+  <text x="552" y="314" text-anchor="end" fill="#18181b">LV2</text>
+  <text x="490" y="352" text-anchor="middle" fill="#52525b">5 V ⇄ 3.3 V</text>
+
+  <line x1="340" y1="225" x2="420" y2="225" stroke="#dc2626" stroke-width="2"/>
+  <line x1="340" y1="250" x2="420" y2="250" stroke="#18181b" stroke-width="2"/>
+  <line x1="340" y1="280" x2="418" y2="280" stroke="#2563eb" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="342" y1="310" x2="420" y2="310" stroke="#2563eb" stroke-width="2" marker-start="url(#arrow)"/>
+
+  <!-- NodeMCU -->
+  <rect x="640" y="130" width="180" height="270" rx="10" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="730" y="152" text-anchor="middle" font-weight="700" font-size="15" fill="#18181b">NodeMCU ESP8266</text>
+  <text x="730" y="170" text-anchor="middle" fill="#52525b">Wi-Fi, web page, songs</text>
+  <text x="648" y="229" fill="#18181b">3V3</text>
+  <text x="648" y="254" fill="#18181b">GND</text>
+  <text x="648" y="284" fill="#18181b">D5 (receive)</text>
+  <text x="648" y="314" fill="#18181b">D6 (send)</text>
+  <text x="648" y="364" fill="#18181b">VIN + GND</text>
+  <text x="730" y="390" text-anchor="middle" fill="#52525b">USB: uploads only</text>
+
+  <line x1="560" y1="225" x2="640" y2="225" stroke="#dc2626" stroke-width="2"/>
+  <line x1="560" y1="250" x2="640" y2="250" stroke="#18181b" stroke-width="2"/>
+  <line x1="560" y1="280" x2="638" y2="280" stroke="#2563eb" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="562" y1="310" x2="640" y2="310" stroke="#2563eb" stroke-width="2" marker-start="url(#arrow)"/>
+
+  <!-- power for the NodeMCU -->
+  <path d="M340,345 H600 V360 H640" fill="none" stroke="#dc2626" stroke-width="2.5"/>
+  <text x="470" y="378" text-anchor="middle" fill="#52525b">5 V and GND, twisted together</text>
+  <!-- capacitor -->
+  <line x1="612" y1="360" x2="612" y2="398" stroke="#dc2626" stroke-width="1.5"/>
+  <line x1="600" y1="398" x2="624" y2="398" stroke="#18181b" stroke-width="2.5"/>
+  <path d="M600,407 Q612,401 624,407" fill="none" stroke="#18181b" stroke-width="2.5"/>
+  <text x="612" y="425" text-anchor="middle" fill="#18181b">220 µF</text>
+  <text x="612" y="441" text-anchor="middle" fill="#52525b">at VIN–GND</text>
+
+  <!-- OLED -->
+  <line x1="760" y1="400" x2="760" y2="440" stroke="#2563eb" stroke-width="2"/>
+  <rect x="680" y="440" width="140" height="56" rx="8" fill="#18181b" stroke="#52525b"/>
+  <rect x="692" y="450" width="116" height="36" rx="3" fill="#0c4a6e"/>
+  <text x="750" y="473" text-anchor="middle" font-weight="700" fill="#e0f2fe">OLED screen</text>
+  <text x="600" y="516" text-anchor="middle" fill="#52525b">7 wires, see the OLED picture</text>
+</svg>

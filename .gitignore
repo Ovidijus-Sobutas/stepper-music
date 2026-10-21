@@ -3,7 +3,7 @@
 esp8266_player/src/LocalConfig.h
 CLAUDE.md
 
-# Songs that may not be published (copyrighted); public demos go in songs/demos/
+# Your own songs (not part of the repo); the demos go in songs/demos/
 songs/private/
 
 # Output of tools/monitor.ps1 and the test scripts (board logs can contain network details)
@@ -40,3 +40,12 @@ $RECYCLE.BIN/
 
 # NOTE: esp8266_player/src/web/WebAssets.h and src/music/EmbeddedSongs.cpp are generated but
 # committed on purpose, so the firmware compiles without running tools/build_web.ps1.
+
+# Research notes and reports (local only)
+research_notes/
+reports/
+
+# Videos (reference recordings, not ours to publish)
+*.mp4
+*.webm
+*.mov

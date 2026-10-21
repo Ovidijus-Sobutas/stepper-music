@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="500" viewBox="0 0 760 500" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14">
+  <!-- NodeMCU buttons (simplified drawing made for this project, CC0). -->
+  <rect x="0" y="0" width="760" height="500" rx="12" fill="#ffffff"/>
+
+  <!-- board -->
+  <rect x="60" y="30" width="230" height="440" rx="12" fill="#1e3a5f" stroke="#0f172a" stroke-width="2"/>
+  <!-- pin rows -->
+  <g fill="#fbbf24">
+    <circle cx="80" cy="70" r="5"/><circle cx="80" cy="95" r="5"/><circle cx="80" cy="120" r="5"/><circle cx="80" cy="145" r="5"/>
+    <circle cx="80" cy="170" r="5"/><circle cx="80" cy="195" r="5"/><circle cx="80" cy="220" r="5"/><circle cx="80" cy="245" r="5"/>
+    <circle cx="80" cy="270" r="5"/><circle cx="80" cy="295" r="5"/><circle cx="80" cy="320" r="5"/><circle cx="80" cy="345" r="5"/>
+    <circle cx="80" cy="370" r="5"/><circle cx="80" cy="395" r="5"/><circle cx="80" cy="420" r="5"/>
+    <circle cx="270" cy="70" r="5"/><circle cx="270" cy="95" r="5"/><circle cx="270" cy="120" r="5"/><circle cx="270" cy="145" r="5"/>
+    <circle cx="270" cy="170" r="5"/><circle cx="270" cy="195" r="5"/><circle cx="270" cy="220" r="5"/><circle cx="270" cy="245" r="5"/>
+    <circle cx="270" cy="270" r="5"/><circle cx="270" cy="295" r="5"/><circle cx="270" cy="320" r="5"/><circle cx="270" cy="345" r="5"/>
+    <circle cx="270" cy="370" r="5"/><circle cx="270" cy="395" r="5"/><circle cx="270" cy="420" r="5"/>
+  </g>
+  <!-- ESP-12 module with antenna -->
+  <rect x="105" y="45" width="140" height="190" rx="4" fill="#111827"/>
+  <path d="M118,62 H232 V78 H124 V92 H232" fill="none" stroke="#fbbf24" stroke-width="3"/>
+  <rect x="115" y="110" width="120" height="115" rx="3" fill="#d4d4d8"/>
+  <text x="175" y="172" text-anchor="middle" font-size="13" fill="#3f3f46">ESP8266</text>
+  <text x="175" y="255" text-anchor="middle" font-size="12" fill="#cbd5e1">antenna: keep clear</text>
+  <!-- USB -->
+  <rect x="145" y="440" width="60" height="40" rx="4" fill="#a1a1aa" stroke="#52525b"/>
+  <text x="175" y="465" text-anchor="middle" font-size="12" fill="#18181b">USB</text>
+  <!-- buttons -->
+  <rect x="100" y="395" width="36" height="30" rx="4" fill="#e4e4e7" stroke="#52525b"/>
+  <circle cx="118" cy="410" r="9" fill="#18181b"/>
+  <rect x="214" y="395" width="36" height="30" rx="4" fill="#e4e4e7" stroke="#52525b"/>
+  <circle cx="232" cy="410" r="9" fill="#18181b"/>
+  <text x="118" y="388" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">RST</text>
+  <text x="232" y="388" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">FLASH</text>
+
+  <!-- callouts -->
+  <circle cx="232" cy="410" r="17" fill="none" stroke="#dc2626" stroke-width="3"/>
+  <circle cx="118" cy="410" r="17" fill="none" stroke="#2563eb" stroke-width="3"/>
+  <rect x="330" y="335" width="410" height="130" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+  <text x="348" y="362" font-weight="700" font-size="16" fill="#991b1b">FLASH (red ring): hold 10 seconds</text>
+  <text x="348" y="386" fill="#18181b">Forgets all saved Wi-Fi networks and opens the</text>
+  <text x="348" y="406" fill="#18181b">setup hotspot MIMIC. Songs and settings stay.</text>
+  <text x="348" y="430" fill="#18181b">The screen counts down; let go early to cancel.</text>
+  <text x="348" y="452" fill="#52525b">A short press does nothing.</text>
+
+  <rect x="330" y="255" width="410" height="70" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="348" y="282" font-weight="700" font-size="16" fill="#1e40af">RST (blue ring): press once</text>
+  <text x="348" y="306" fill="#18181b">Restarts the ESP. Nothing is erased.</text>
+
+  <!-- OLED countdown -->
+  <rect x="330" y="40" width="250" height="140" rx="8" fill="#18181b"/>
+  <rect x="342" y="52" width="226" height="116" rx="3" fill="#000000"/>
+  <text x="352" y="76" font-family="Consolas, monospace" font-weight="700" font-size="15" fill="#7dd3fc">WIFI RESET</text>
+  <line x1="352" y1="84" x2="558" y2="84" stroke="#7dd3fc"/>
+  <text x="352" y="106" font-family="Consolas, monospace" font-size="14" fill="#7dd3fc">Keep holding FLASH</text>
+  <text x="352" y="130" font-family="Consolas, monospace" font-size="14" fill="#7dd3fc">Reset in 7 s</text>
+  <text x="352" y="154" font-family="Consolas, monospace" font-size="14" fill="#7dd3fc">Release to cancel</text>
+  <text x="455" y="205" text-anchor="middle" fill="#52525b">what the screen shows while you hold FLASH</text>
+  <text x="330" y="232" font-size="12" fill="#71717a">With the USB socket towards you, FLASH is the right</text>
+  <text x="330" y="247" font-size="12" fill="#71717a">button and RST the left one (simplified drawing).</text>
+</svg>

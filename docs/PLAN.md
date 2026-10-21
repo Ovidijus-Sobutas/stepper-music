@@ -1,29 +1,31 @@
-# Wi-Fi Stepper Music Player — Build Plan
+# MIMIC (Wi-Fi Stepper Music Player): Build Plan
 
 GT2560 Rev A (ATmega2560) + NodeMCU ESP8266 0.9
 
-Last updated: 2026-10-05 · Firmware: GT2560 **0.6.0**, ESP8266 **0.11.0** (code refactored for readability; see README.md)
+Last updated: 2026-10-21 · Firmware: GT2560 **0.7.0**, ESP8266 **0.13.0** (uncommitted since `0086794`; see README.md)
 
 ---
 
 ## Progress overview
 
-What works today: Wi-Fi setup from a phone (hotspot `MusicPlayer-XXXX`, password from `.env`),
-web page with songs, upload, playback controls, 10 sound styles, OLED status, 5 demo songs in
-the ESP's flash, all 5 motors playing with safety stops.
+What works today: Wi-Fi setup from a phone (hotspot `MIMIC`, password from `.env`),
+web page with songs, MIDI upload (the original converter), playlists, playback controls, 8 sound
+styles, OLED status, 11 public-domain demo songs in the ESP's flash, all 5 motors playing with
+safety stops, a guitar light switched from the page, and the ESP powered from the GT2560 (one
+12 V supply).
 
 | Step | What | Status |
 |---|---|---|
 | A1 | Wiring + raw serial link ESP ↔ GT2560 | ✅ |
 | A2 | Link protocol: frames + CRC, retries, heartbeat, safety timeout | ✅ |
-| A3 | Motor test per motor, `disableAllMotors()` | ✅ (reset check with 12 V still to do) |
+| A3 | Motor test per motor, `disableAllMotors()` | ✅ · reset check 2026-10-21: all 5 motors hum and lock while RESET is held (ENABLE floats), free again ~2 s after release |
 | A4 | Music engine on the GT2560 (buffer, song clock) | ✅ |
 | B1 | ESP streams songs with flow control | ✅ |
 | B2 | Web page with controls | ✅ |
 | B3 = G1 | Song library in flash: upload, rename, delete, demo songs | ✅ |
 | B4 | Pause / resume / stop | ✅ · Next / previous / Play All / Shuffle → G4 |
 | C3 | OLED screens | ✅ (bold font; brighter on 5 V) |
-| C5 | Wi-Fi setup hotspot + captive portal, FLASH-hold reset, `musicplayer.local` | ✅ (several saved networks → G5) |
+| C5 | Wi-Fi setup hotspot + captive portal, FLASH-hold reset, `mimic.local` (was `musicplayer.local`) | ✅ (several saved networks → G5) |
 | M1 | Motor drive rewrite: timers, soft start, stall guard, CPU guard, motors off when silent | ✅ |
 | M2 | Continuous-rotation drive ("even" mode) after the jzkmath instrument | ✅ |
 | M3 | **Sound styles**: selectable ways to play, chosen on the web page (section 0.1); narrowed to 8 smooth styles after listening | ✅ · gift default: Smooth or Balanced |
@@ -31,22 +33,65 @@ the ESP's flash, all 5 motors playing with safety stops.
 | G3 | Convert panel (`web/convert.js`): instruments/tracks with names (drums off by default), motor assignment (spread / one per instrument / by pitch), keep-in-range folding, transpose, speed 50–200 %, piano-roll preview, notes-at-once and cut-short counts, Listen in the browser | ✅ tested on this PC and on the player (ESP 0.9.0) |
 | W1 | **Web server that never blocks the music**: ESP Async WebServer 3.12.1 + ESP Async TCP 2.0.0 (ESP32Async); ESP8266 core updated 3.0.2 → 3.1.2 (needed by the library; same flash layout) | ✅ `tools/test_stress.ps1`: song + 3 clients polling every 0.3 s + 70 KB upload: 0 late notes, 0 link failures, buffer ≥ 248 |
 | G4 | Playlists (`/playlists/<name>.txt`, editor on the page), Play All, Shuffle (no song twice in a round), Repeat off/all/one, next/previous, rest between songs (0–10 s, "UP NEXT" screen); the queue stops on Stop or an error, not only at the end | ✅ 2026-10-02: playlist played through with rest, next/prev, Repeat One, rename updates playlists, stress test passed (buffer ≥ 157, 0 late, 0 link failures) |
-| G5 | Up to 5 saved Wi-Fi networks (newest first; with several, a scan picks the strongest in range and the next is tried after 30 s), Settings card (networks, About, restart, factory reset = erase LittleFS + restart, demos come back), console `wifi remove`, `restart`, `factory reset` | ✅ 2026-10-02: fallback from an absent network to the home network, boot with 2 saved networks, remove. Factory reset **not run** on the real player (would erase the songs and Wi-Fi), only its RESET guard |
-| G6 | Firmware update from the web page | |
-| G7 | Gift-proofing: link on hardware UART, one power supply, OLED on 5 V, guitar mounting, long-run test | |
-| C1 | Link on the ESP's hardware UART (removes the ~1% retries) | part of G7 |
+| G5 | Up to 5 saved Wi-Fi networks (newest first; with several, a scan picks the strongest in range and the next is tried after 30 s), Settings card (networks, About, restart, factory reset = erase LittleFS + restart, demos come back), console `wifi remove`, `restart`, `factory reset` | ✅ 2026-10-02: fallback from an absent network to the home network, boot with 2 saved networks, remove. Factory reset run on the real player on 2026-10-21: demos back, hotspot, phone setup OK |
+| G6 | **Firmware update over Wi-Fi** (ESP and web page; the GT2560 stays USB-only): `POST /api/update` (multipart .bin, written next to the running firmware with the core's Updater, switched to only when complete and checked; refused while playing; files under 100 KB or without the 0xE9 header are refused), Settings → Firmware update on the page (progress bar, installed versions, reloads itself after the restart), `tools/build_update.ps1` → `build/mimic-esp-<version>.bin`. ESP 0.12.0 installed over USB once | ✅ 2026-10-21: 0.12.0 → 0.12.1 → 0.12.2 over Wi-Fi (10–13 s, 617 KB); songs, style, light, Wi-Fi kept; refused: a text file, the GT2560's firmware, a tiny fake .bin, an update during playback; an upload cut off halfway left 0.12.2 running and the next try worked |
+| S1 | **Security** (0.13.0, `system/FirmwareUpdate`, `WebPortal::isTrusted`): (A) every POST needs the header `X-MIMIC: 1` (the page adds it; other websites can't, so no commands through a visitor's browser), and API requests must be addressed to MIMIC's own name/IP (`mimic`, `.local`, `.lan`, `.home`, `.home.arpa`, `.localdomain`, `.fritz.box`, its IP, 192.168.4.1) against DNS rebinding; checked in a server middleware and again in the upload chunk handlers; 403 otherwise. (C) an uploaded update waits up to 60 s for a press-and-release of FLASH before `Update.end()` installs it; the OLED shows "FIRMWARE UPDATE / Press FLASH", the page counts down; the FLASH Wi-Fi reset is paused meanwhile. Test scripts send the header. Signed updates (B) were offered and declined | ✅ 2026-10-21: 0.13.0 installed over Wi-Fi; 11 request-rule checks pass (no header, foreign Host, mimic.local/.lan allowed, page not blocked, song/firmware upload and factory reset refused, nothing stored); 0.13.1 uploaded and not confirmed: dropped after 60 s, 0.13.0 kept. **Owner test pending:** install 0.13.1 from the page and press FLASH |
+| G7 | Gift-proofing: one power supply, OLED on 5 V, guitar mounting, long-run test (link on hardware UART dropped) | power and OLED done; mounting and long-run test to do |
+| P1 | *(On the local branch `arrangement-profiles`, not in `main`: the owner is still listening.)* **Arrangement profiles** (converter only, no firmware change): `web/optimizer.js` + `web/profiles.js`, profile choice and "Compare all profiles" in the Convert card. First 9 profiles after other projects (Moppy2, miditones, mid2cnc, VT Symphony, Stepper Synth, melody-only, melody + bass, a heat-balanced "Balanced"). Owner's verdict after listening: Moppy unbalanced (low notes slow, high fast, sounds switching randomly), the rest no clear gain, because "almost all motors play only their notes". Replaced by **Rotate** (owner's idea, now the default): every new note goes to the next free motor in turn, a playing note is never cut, skip when all 5 are busy. Kept: Classic (Python-identical) for comparison. Then 3 more Rotate choices for when all 5 are busy: cut the longest playing (oldest), cut the shortest (least time left), and "natural" (piano-like, from research on piano decay and synth voice stealing: `docs/research/note_stealing.md`) | ✅ 2026-10-08: `tools/optimizer_test.html` 22/22 (2 profiles × 11 demos, also checks that no note is cut); Rotate: each motor plays 60–93 % of a song's pitches (Classic 22–65 %), notes per motor even; Für Elise (Rotate) played, 0 late |
+| P2 | *(Branch `arrangement-profiles` too.)* **Note-length styles** after the owner's target video (a stepper guitar: motors spin while a note plays, notes ~0.15 s with gaps, some 0.5–0.9 s): **Plucked** (notes at most 0.22 s), **Detached** (60 % of the written length), **Fading** (piano-like cap: low notes may ring longer than high ones). Findings in `docs/research/note_stealing.md` | ✅ 2026-10-08: all 8 profiles of the same song on the player for comparison. **Waiting for the owner's choice** of default profile (Rotate for now) |
+| L1 | **Guitar light**: LED (later a 12 V white strip) on the GT2560's **PWM FAN** header (D7). `LIGHT` command, saved in the GT2560's EEPROM (comes back after a power cut by itself) and in the ESP's `/config/light.txt`; resent after a GT2560 restart. Green "Turn on" / red "Turn off" button on the page, console `light on/off` | ✅ 2026-10-21: switches within ~0.1 s, state survives restarts. **On/off only**: the header can't dim (section 3) |
+| T1 | **Temperature sensor** on the GT2560's thermistor inputs (T0, T1, bed; 100 kΩ NTC, Beta formula, read every 0.6 s), sent in the heartbeat `PONG` and in `/status` (`temps`), shown at the top of the page ("● live · 31 °C"); `tools/log_temperature.ps1` logs it. Also new: the live indicator (dot blinks on every update, red "no answer for N s") | ✅ 2026-10-21: sensor in T0. Driver heatsink 30 °C idle → 38.7 °C after 5 min of playing, still rising slowly; E1 (new driver) ~42 °C; cools fast when idle. Sensor now left inside the guitar. **Next:** a longer run for the real maximum, then the "MIMIC is warm" pop-up (pause the playlist and ask) |
+| H1 | **One power supply**: NodeMCU VIN ← GT2560 5 V (LCD ENCODER header), 220 µF / 16 V across VIN–GND at the NodeMCU | ✅ 2026-10-21: without the capacitor a cold start sometimes left the ESP off Wi-Fi for minutes (fixed by a reset); with it, repeated cold starts OK |
+| C1 | Link on the ESP's hardware UART (removes the ~1% retries) | dropped 2026-10-21 (not worth the re-wiring) |
 | C2 | SD card | optional (flash holds ~100 songs) |
 | C4 | Printer knob or buttons on the device | optional |
 | D1–D3 | MIDI on the ESP | replaced by the browser converter (G2/G3) |
 | E1–E3 | Online songs / GitHub sync | optional: done by the browser, not the ESP |
 | F1–F4 | Settings, recovery, OTA, final build | folded into G5–G7 |
 
+**Done on 2026-10-21:** the player is named **MIMIC** (`mimic.local`, setup hotspot `MIMIC`
+without a chip-ID suffix, screen and page titles); FLASH Wi-Fi reset and phone setup through the
+hotspot tested; the light's 1 kΩ resistor soldered and the 12 V LED fitted; OLED on 5 V with
+the strongest charge pump (0x8D 0x95; still fairly dim: a panel limit); docs split into
+README (setup and use), `docs/WIRING.md`, `docs/BUILD.md`, with diagrams in `docs/images/`;
+public docs no longer name copyrighted songs. **Factory reset tested on the device**: 11 demo
+songs back, setup hotspot, Wi-Fi set up again by phone. **Cold starts with the capacitor OK.**
+
+**Still to do:**
+
+1. Owner's choices: whether the arrangement profiles (P1/P2) go into `main` (they live on the
+   local branch `arrangement-profiles`: notes are taken better, but get cut a bit; the owner
+   keeps listening), the default sound
+   style (Balanced is the favourite; the code default is still Smooth) and **which songs are
+   built in** (the songs a factory reset brings back; 11 public-domain demos now). The owner's
+   own built-in songs come from git-ignored `songs/private/` (build support still to write).
+2. Commit and push everything since `0086794` when the owner asks.
+3. Factory reset test again once the owner's built-in songs are in.
+4. ~~G6~~ done 2026-10-21 (firmware update over Wi-Fi, confirmed with FLASH; S1). Still to
+   test by the owner: the page's upload button with a real .bin plus the FLASH press. Optional:
+   a mock mode for `tools/serve.ps1` (fake API) to work on the page without the device.
+5. G7: mounting on the guitar (antenna clear, air for the drivers, cable strain relief, USB
+   ports and RST/FLASH reachable), then a long-run test of a few hours of Play All (logged:
+   memory, late notes, link errors, Wi-Fi; motor and driver heat checked by hand).
+   **Dropped (2026-10-21): moving the link to the ESP's hardware UART (C1).** Its only gain is
+   removing the ~1 % automatic resends, which never caused a late note; the cost is re-wiring,
+   moving the OLED reset and a boot-sensitive pin (D8). Revisit only if link problems appear.
+6. ~~Motors lock during a GT2560 reset~~ **Decided: left as it is.** The A3 check (2026-10-21)
+   showed all 5 motors lock for ~2 s at every power-on or reset, which is harmless. A 10 kΩ
+   EN→VDD resistor on one driver did keep its motor free, but soldering on the plug-in driver
+   module burned it out (replaced). No pull-ups on the driver modules.
+7. Heat warning (T1): after a longer logged run, pick limits (e.g. warm ~55 °C: finish the song,
+   pause the playlist, pop-up "rest or keep playing"; too hot ~70 °C: stop). Lower limits if
+   anything on the guitar is hot-glued.
+8. Optional: style review by a separate agent (0.1), firmware ramps / stall flag, printer knob
+   or buttons (C4), SD card (C2), online song library. (The light stays on/off: no dimmer.)
+
 ---
 
 ## 0. Direction change (2026-10-01): a stand-alone gift
 
 The player will be given away, so it must work on any Wi-Fi with **no server of ours**. The
-recipient joins the setup hotspot `MusicPlayer-XXXX` (password set in `.env` when the firmware
+recipient joins the setup hotspot `MIMIC` (password set in `.env` when the firmware
 is built, shown on the OLED), picks their Wi-Fi, and from then on uses the web page:
 upload, play, playlists, settings.
 
@@ -61,8 +106,8 @@ ESP serves from its flash; the phone or PC runs it, the ESP only stores and play
 | G3 | Converter settings (assignment mode, tempo, transpose, tracks/channels, motors used, note ranges) + preview (notes per motor, timeline, listen in browser) | ✅ |
 | G4 | Playlists, Play All, Shuffle, Repeat, rest between songs | ✅ |
 | G5 | Several saved Wi-Fi networks, settings page, factory reset | ✅ (factory reset untested on the device) |
-| G6 | Firmware update from the web page | |
-| G7 | Gift-proofing: link on hardware UART, single power supply, OLED on 5 V, mounting, long-run test | |
+| G6 | Firmware update from the web page | ✅ 2026-10-21 (ESP and page over Wi-Fi; GT2560 over USB) |
+| G7 | Gift-proofing: single power supply, OLED on 5 V, mounting, long-run test | power and OLED ✅; mounting and long-run test to do |
 | opt. | Online library fetched by the browser (public GitHub repo); printer knob / buttons | |
 
 ### 0.0 Web page files
@@ -168,9 +213,19 @@ Lessons from the repo preparation (2026-10-07):
   results of the last 8 requests. Found by `test_songs.ps1` (upload while playing, then Stop).
 - Demo songs are public-domain MIDI files from the Mutopia Project (`songs/demos`), converted with
   the page's own converter (`tools/convert_demos.ps1`) and packed by `tools/build_demos.ps1`.
-  Copyrighted songs stay in the git-ignored `songs/private/`.
+  Other songs stay in the git-ignored `songs/private/`.
 - Local values (hotspot password, player name, tool paths) live in the git-ignored `.env`;
   `tools/prepare_firmware.ps1` turns them into `src/LocalConfig.h`.
+
+Lessons from the light and power work (2026-10-15 … 10-21):
+
+- Fan headers aren't clean switches: the PWM FAN output leaks ~1 mA when off, which a white LED
+  shows as half brightness (the eye is very sensitive to dim light). A 1 kΩ resistor across the
+  LED fixes "off", but then the slow fan transistor can't dim any more.
+- On a cold start the ESP calibrates its radio and draws current bursts; through the thin 5 V
+  wire from the LCD header, without a capacitor, it sometimes never joined Wi-Fi until reset. A
+  220 µF capacitor at VIN fixed it. A reset of the GT2560 doesn't restart the ESP; the ESP's
+  `/api/info` shows the last reset reason ("Power On", "External System" = reset button).
 
 ## 1. Goal
 
@@ -216,7 +271,7 @@ The GT2560 never needs the Internet, and the ESP8266 never generates step pulses
 | Level range 1–10, default 5 (higher levels stall motors on high notes) | ✅ |
 | C3 OLED, first version (U8g2, software SPI): idle / playing / paused / motor test screens | ✅ Full redraw 113 ms, so while playing only the time/progress rows are sent (44 ms, once a second) |
 | Pause / resume / stop | ✅ Motors released on pause and stop |
-| C5 Wi-Fi manager (own code, no library): open setup hotspot `MusicPlayer-XXXX` + captive portal page (network list, password), credentials in LittleFS `/config/wifi.txt`, auto-reconnect, hotspot reopens after 30 s (never connected) / 60 s (lost), `musicplayer.local` | ✅ Hotspot verified; phone setup pending user test |
+| C5 Wi-Fi manager (own code, no library): open setup hotspot `MIMIC` + captive portal page (network list, password), credentials in LittleFS `/config/wifi.txt`, auto-reconnect, hotspot reopens after 30 s (never connected) / 60 s (lost), `mimic.local` | ✅ Hotspot verified; phone setup pending user test |
 | Wi-Fi reset: **hold FLASH (GPIO0) 10 s** with countdown on the OLED (RST can't be timed: the chip is off while it's held). Also `wifi forget` in the console | ✅ Code; pending user test |
 | OLED brightness: contrast 255, pre-charge 0xF1, VCOMH 0x40; bold 6×13 font | ✅ Still dim on 3.3 V: power from 5 V |
 | B2 web page: now playing (progress, pause/resume, stop), level slider, song list with Play, motor test, Wi-Fi settings; JSON API `/status`, `/api/*` | ✅ Tested from the PC over Wi-Fi (`tools/test_web.ps1`) |
@@ -275,7 +330,13 @@ Lessons from the link work:
 | E1 | 49 | 47 | 48 |
 
 - Heaters D2, D3, D4 and the bed MOSFET: firmware forces them LOW at boot. Keep heaters and thermistors disconnected for this project.
-- Board fan on D7: turned on while powered, as in your current firmware.
+- D7 switches the **PWM FAN** header (3-pin, right edge between Z MOTOR and FAN 2; the pin at the
+  board edge is +12 V, the middle pin is the switched −). FAN 1–3 are always on. D7 now drives the
+  guitar light (L1).
+- The PWM FAN output leaks about 1 mA when off: enough to make a white LED glow at "off". A
+  **1 kΩ resistor across the LED** (or strip) takes the leak and keeps it dark. With that resistor
+  the header can't dim: in-between PWM levels stay dark (tested at 490 Hz and 30 Hz), so the light
+  is on/off only (decided: no dimmer).
 - Stepper-driver ENABLE lines have no pull-up in the schematic, so they may float during a reset or while the bootloader runs. This is **checked in step A3**, and fixed with 10 kΩ pull-ups if needed.
 
 ### NodeMCU 0.9 (ESP-12, 4 MB flash)
@@ -303,7 +364,9 @@ D19 (RX1)  ◄─────────────  HV2 ═══ LV2  ◄─
 GND        ─────────────►  GND  ◄─────────────────  GND
 ```
 
-Both boards are powered from USB during development. **Don't connect the NodeMCU's VIN to the GT2560's 5V while both are on USB.**
+The NodeMCU is now powered from the GT2560 (section 4.2). It has a diode between USB 5 V and VIN,
+so USB can stay plugged in for uploads **while the 12 V supply is on**. With the 12 V supply off,
+unplug the VIN wire first, or the PC's USB tries to power the GT2560's 5 V side.
 
 ### 4.2 Final: the link moves to hardware UART, and SD/OLED/joystick are added
 
@@ -332,7 +395,7 @@ Power in the final build:
 ```
 12 V PSU ──► GT2560 DC IN ──► on-board 5 V regulator (MP2303, 3 A)
                                    │
-                                   ├─► LCD ENCODER 5V ──► NodeMCU VIN   (+ 470 µF cap at VIN)
+                                   ├─► LCD ENCODER 5V ──► NodeMCU VIN   (+ 220 µF cap at VIN, fitted)
                                    └─► level shifter HV
 NodeMCU 3V3 ──► level shifter LV, SD module (if 3.3 V type), OLED VCC
 ```
@@ -369,6 +432,7 @@ stepper-music/
 │       ├── config.h      all settings, with units
 │       ├── comm/         EspLink (commands from the ESP), LinkFrame (frames + CRC)
 │       ├── motors/       MotorManager (enable pins), ToneGenerator (timer-driven steps)
+│       ├── light/        Light (guitar light on D7, saved in EEPROM)
 │       └── music/        MusicEngine (note buffer, song clock)
 ├── esp8266_player/       ESP8266 firmware
 │   ├── web/              the web page: index.html, style.css, settings.js, app.js, convert.js, converter.js
@@ -379,7 +443,7 @@ stepper-music/
 │       ├── web/          WebPortal (HTTP API), WebAssets.h (packed page, generated)
 │       ├── wifi/         WifiManager (saved networks, setup hotspot, mDNS)
 │       ├── display/      Display (OLED screens)
-│       └── system/       Console (USB serial commands)
+│       └── system/       Console (USB serial commands), Light (guitar light setting)
 ├── songs/demos/          public-domain demo songs (songs/private/ is ignored)
 ├── tools/                build and test scripts (see tools/README.md)
 └── logs/                 test output (ignored)
@@ -394,7 +458,8 @@ Libraries:
 ### 5.2 Motor drive (GT2560 `ToneGenerator`)
 
 - Timer1 and Timer3 run freely at 2 MHz; each motor has its own output-compare channel
-  (1A, 1B, 1C, 3A, 3B) that schedules its next step. Timers 2, 4, 5 are no longer used.
+  (1A, 1B, 1C, 3A, 3B) that schedules its next step. Timer4 drives the light's PWM on D7; timers
+  2 and 5 are unused.
 - One interrupt = one step, or one group of steps (the style's grain).
 - Guards: stall guard (push mode), step budget per motor (CPU), late steps dropped, notes over
   the budget played an octave lower (continuous mode).
@@ -423,7 +488,7 @@ As implemented (57600 baud, software serial on the ESP):
 
 | ESP → GT2560 | Meaning | GT2560 reply |
 |---|---|---|
-| `PING` | Heartbeat every 500 ms, also used to poll buffer space | `PONG,<state>,<free>,<songMs>` |
+| `PING` | Heartbeat every 500 ms, also used to poll buffer space | `PONG,<state>,<free>,<songMs>,<t0>,<t1>,<tbed>` (temperatures in 0.1 °C, −999 = no sensor) |
 | `VER` | Firmware version | `VER,<version>` |
 | `STAT` | Link counters | `STAT,<state>,<uptime>,<ok>,<bad>,<overflow>,<junk>,<timeouts>,<motors>` |
 | `PS` | Playback status | `PS,<state>,<songMs>,<buffered>,<late>,<motors>,<level>,<repeats>,<loopGapMs>,<droppedSteps>` |
@@ -434,6 +499,7 @@ As implemented (57600 baud, software serial on the ESP):
 | `LEVEL,<n>` | Burst loudness | `OK` |
 | `CFG,<key>,<value>` | Drive setting: `mode group oct level spacing ramp maxfs release micro budget`; presets `classic`, `default`; `show` | `OK`, or `TUNE,...` for show |
 | `TEST,<motor>,<note>,<ms>` | Test tone | `OK` |
+| `LIGHT,<0-255>` | Guitar light on the PWM FAN output (D7, Timer4 PWM); saved in the GT2560's EEPROM, restored at power-up. The ESP sends only 0 or 255 (the header can't dim); 1–254 are kept for a real dimmer | `OK`, `ERR,ARG` |
 
 | GT2560 → ESP (unrequested) | Meaning |
 |---|---|
@@ -505,7 +571,7 @@ After stage B you already have a working Wi-Fi music box. Everything after this 
 | **C2** 🔧 | SD card + Storage abstraction (`/songs`, `/playlists`, `/cache`, `/config`); songs move to SD; filename validation | List, create, read, rename, delete each tested; SD removed → "SD: NOT FOUND", internal flash songs still play |
 | **C3** 🔧 | OLED: startup diagnostics, Wi-Fi status, main screen, browser, now playing with time, settings, errors, sync | Every screen shown once; unplugged OLED doesn't stop anything else |
 | **C4** 🔧 | Joystick: measure A0 range, calibrate ladder, debounce, short and long press | Each direction recognised 20/20 times; menu navigation and playback controls work without Wi-Fi |
-| **C5** | Wi-Fi manager: hotspot `MusicPlayer-XXXX` + setup page, saved credentials, reconnect, clear credentials (hold PRESS at boot), `musicplayer.local` | Configure from phone → reboot → reconnects by itself; router off/on → reconnects; clear credentials works without Wi-Fi |
+| **C5** | Wi-Fi manager: hotspot `MIMIC` + setup page, saved credentials, reconnect, clear credentials (hold PRESS at boot), `mimic.local` | Configure from phone → reboot → reconnects by itself; router off/on → reconnects; clear credentials works without Wi-Fi |
 
 ### Stage D: MIDI directly (no new parts)
 
@@ -562,7 +628,7 @@ GT2560 firmware updates stay USB-only, because its bootloader only listens on th
 | 5 | **Resistor assortment** | 1 kit | C4, A3 | 1 kΩ, 2.2 kΩ, 4.7 kΩ, 10 kΩ, 22 kΩ at minimum; a 1/4 W kit covers everything |
 | 6 | **2×5 IDC ribbon cable + 2×5 breakout board** | 1 | Now / C1 | Plugs into the LCD ENCODER header and gives labelled screw or pin terminals. Stops loose jumpers and header-orientation mistakes |
 | 7 | **Dupont jumper wires** (M-F, F-F, M-M) | 1 set each | All | 10–20 cm |
-| 8 | **Electrolytic capacitor 470 µF, 10 V or more** | 2 | F4 | Across NodeMCU VIN/GND, absorbs Wi-Fi current spikes |
+| 8 | **Electrolytic capacitor 220–470 µF, 10 V or more** | 1 | F4 | ✅ 220 µF / 16 V fitted across NodeMCU VIN/GND: absorbs Wi-Fi current spikes, needed for a reliable cold start |
 | 9 | **Ceramic capacitors 100 nF** | a few | C2, C3 | Next to SD module and OLED power pins |
 | 10 | **Perfboard / prototype PCB + female pin headers** | 1–2 | C2 onward | A carrier board for NodeMCU, level shifter, SD, OLED, joystick ladder |
 | 11 | **NPN transistor** (2N2222, 2N3904 or BC547) + 1 kΩ base resistor | 1 | F1, F2 | Lets the ESP restart the GT2560: "Restart GT2560" in the web UI, automatic recovery. Collector → RESET on the GT2560 SD CARD header, emitter → GND, base ← 1 kΩ ← NodeMCU D8 |
@@ -594,7 +660,7 @@ Full-size SD card module (reuse the printer's SD card), I2C OLED, 5-way switch m
 
 | Risk | Handling |
 |---|---|
-| Motors energised during GT2560 reset (floating ENABLE) | Measured in A3; 10 kΩ pull-ups if needed |
+| Motors energised during GT2560 reset (floating ENABLE) | Measured 2026-10-21: yes, all 5 lock for ~2 s (harmless for that time). Accepted: pull-ups on the driver modules were tried and cost a driver, so none are fitted |
 | Software serial drops bytes while Wi-Fi is busy | Only used in stages A–B; CRC + sequence numbers catch it; moves to hardware UART in C1 |
 | ESP8266 memory (≈ 40–50 KB) for HTTPS + web UI + SD | Network jobs only when idle; small TLS buffers; ESP32 as fallback |
 | A0 voltage range unknown | Measured in C4 before choosing ladder resistors |
