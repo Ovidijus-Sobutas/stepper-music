@@ -3,7 +3,7 @@
   Sound style test: switches styles during a song, fine-tunes, and checks the GT2560 got them.
 
 .DESCRIPTION
-  Over Wi-Fi (HTTP API): lists the styles, plays "indila", switches through several styles while
+  Over Wi-Fi (HTTP API): lists the styles, plays a demo song, switches through several styles while
   it plays, fine-tunes single settings (the style name must change to the matching style, or to
   "Custom"), sends an invalid value (must fail), stops, and finally restores the "balanced" style
   (the owner's chosen style).
@@ -40,7 +40,7 @@ $espSerial.DtrEnable = $false; $espSerial.RtsEnable = $false   # DTR/RTS would r
 $espSerial.Open(); $espSerial.ReadExisting() | Out-Null
 
 # POSTs to an API path; returns "<body>|<HTTP code>".
-function Invoke-Post($path) { & curl.exe -s -o - -w "|%{http_code}" -X POST "$baseUrl$path" }
+function Invoke-Post($path) { & curl.exe -s -H "X-MIMIC: 1" -o - -w "|%{http_code}" -X POST "$baseUrl$path" }
 
 # Asks the ESP console for the GT2560's current drive settings; returns its [CFG] line.
 function Get-GtSettings {
@@ -59,7 +59,7 @@ Write-Output "styles: $(($sound.styles | ForEach-Object { $_.name }) -join ', ')
 Write-Output "current: $($sound.style)"
 Write-Output "GT2560 now: $(Get-GtSettings)"
 
-Write-Output "`nplay indila"; Invoke-Post "/api/play?song=indila" | Out-Null; Start-Sleep 3
+Write-Output "`nplay Eine kleine Nachtmusik"; Invoke-Post "/api/play?song=Eine%20kleine%20Nachtmusik" | Out-Null; Start-Sleep 3
 foreach ($styleId in $stylesToTry) {
   Write-Output "style $styleId during the song: $(Invoke-Post "/api/sound?style=$styleId")"
   Start-Sleep 2

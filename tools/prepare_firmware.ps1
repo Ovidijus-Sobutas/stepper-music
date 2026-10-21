@@ -26,7 +26,7 @@ if (-not $password -or $password.Length -lt 8 -or $password.Length -gt 63) {
   throw "WIFI_AP_PASSWORD in .env must be 8-63 characters (WPA2 rule)."
 }
 if ($password -match '["\\]') { throw 'WIFI_AP_PASSWORD may not contain " or \' }
-$playerName = if ($settings.PLAYER_NAME) { $settings.PLAYER_NAME } else { "musicplayer" }
+$playerName = if ($settings.PLAYER_NAME) { $settings.PLAYER_NAME } else { "mimic" }
 if ($playerName -notmatch '^[A-Za-z0-9-]{1,32}$') {
   throw "PLAYER_NAME in .env may only contain letters, digits and '-' (max 32)."
 }

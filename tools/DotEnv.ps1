@@ -2,7 +2,7 @@
 # Usage, from a script in tools\:
 #   . "$PSScriptRoot\DotEnv.ps1"
 #   $settings = Read-DotEnv            # hashtable; missing keys are simply absent
-#   $player = Get-PlayerHost $settings # "musicplayer.local" unless PLAYER_HOST is set
+#   $player = Get-PlayerHost $settings # "mimic.local" unless PLAYER_HOST is set
 
 $ProjectRoot = (Resolve-Path "$PSScriptRoot\..").Path
 
@@ -22,7 +22,7 @@ function Read-DotEnv([string]$Path = (Join-Path $ProjectRoot ".env")) {
 
 function Get-PlayerHost($settings) {
   if ($settings.PLAYER_HOST) { return $settings.PLAYER_HOST }
-  $name = if ($settings.PLAYER_NAME) { $settings.PLAYER_NAME } else { "musicplayer" }
+  $name = if ($settings.PLAYER_NAME) { $settings.PLAYER_NAME } else { "mimic" }
   return "$name.local"
 }
 

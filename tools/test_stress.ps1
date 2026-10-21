@@ -64,7 +64,7 @@ $espLog = ""
 # Plays the song; retries until /status reports mode "song". Returns $true if it started.
 function Start-TestSong {
   for ($attempt = 0; $attempt -lt 15; $attempt++) {
-    & curl.exe -s -m 5 -X POST "$baseUrl/api/play?song=$([uri]::EscapeDataString($Song))" | Out-Null
+    & curl.exe -s -H "X-MIMIC: 1" -m 5 -X POST "$baseUrl/api/play?song=$([uri]::EscapeDataString($Song))" | Out-Null
     Start-Sleep 2
     try { if ((Invoke-RestMethod "$baseUrl/status" -TimeoutSec 5).mode -eq "song") { return $true } } catch { }
   }
@@ -96,7 +96,7 @@ Start-Sleep $uploadDelaySeconds
 if (-not $NoUpload) {
   Copy-Item (Join-Path $SongDir "Eine kleine Nachtmusik.stepper") $uploadFile -Force
   $timer = [Diagnostics.Stopwatch]::StartNew()
-  $answer = & curl.exe -s -m 60 -w "|%{http_code}" -F "file=@$uploadFile" "$baseUrl/api/upload?name=Stress%20upload"
+  $answer = & curl.exe -s -H "X-MIMIC: 1" -m 60 -w "|%{http_code}" -F "file=@$uploadFile" "$baseUrl/api/upload?name=Stress%20upload"
   "upload 43 KB during playback: $answer in $($timer.ElapsedMilliseconds) ms"
 }
 
@@ -126,7 +126,7 @@ $lastPlayback = ($playbackLines | Select-Object -Last 1)
 ($espLog -split "`n" | Where-Object { $_ -match "STAT:|ESP:|no reply|stopped|booting|\[LOOP\]|NOT CONNECTED" }) -join "`n"
 
 # Clean up: stop the song and remove the uploaded test song.
-& curl.exe -s -m 5 -X POST "$baseUrl/api/stop" | Out-Null
-& curl.exe -s -m 5 -X POST "$baseUrl/api/delete?song=Stress%20upload" | Out-Null
+& curl.exe -s -H "X-MIMIC: 1" -m 5 -X POST "$baseUrl/api/stop" | Out-Null
+& curl.exe -s -H "X-MIMIC: 1" -m 5 -X POST "$baseUrl/api/delete?song=Stress%20upload" | Out-Null
 Remove-Item $uploadFile -ErrorAction SilentlyContinue
 "cleaned up"

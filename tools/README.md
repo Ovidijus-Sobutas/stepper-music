@@ -11,6 +11,7 @@ powershell -ExecutionPolicy Bypass -File tools\monitor.ps1
 | Script | What it does | Talks to |
 |---|---|---|
 | `prepare_firmware.ps1` | **Run before compiling the ESP firmware** (after a fresh clone, after editing `.env` or the web page): writes `esp8266_player/src/LocalConfig.h` from `.env`, then runs `build_web.ps1` | files only |
+| `build_update.ps1` | Builds the ESP firmware update file `build\mimic-esp-<version>.bin` for **Settings → Firmware update** on MIMIC's page (runs `prepare_firmware.ps1` first) | files only |
 | `build_web.ps1` | Gzips `esp8266_player/web/*` into `esp8266_player/src/web/WebAssets.h` (also run by `prepare_firmware.ps1`) | files only |
 | `DotEnv.ps1` | Shared helper: reads `.env` for the other scripts | files only |
 | `serve.ps1` | Local web server on http://localhost:8123 for trying the page and the converter in a browser | files only |
@@ -23,6 +24,7 @@ powershell -ExecutionPolicy Bypass -File tools\monitor.ps1
 | `test_sound.ps1` | Sound styles: switching mid-song, fine-tune, check on the GT2560. Ends on "balanced" | Wi-Fi + ESP USB port |
 | `convert_demos.ps1` + `.html` | Converts `songs/demos/*.mid` to `.stepper` with the page's converter (opens a page in your browser) | files + local browser |
 | `build_demos.ps1` | Packs `songs/demos/*.stepper` into `esp8266_player/src/music/EmbeddedSongs.cpp` | files only |
+| `log_temperature.ps1` | Logs the temperature sensors (GT2560 thermistor inputs) with what is playing, every 5 s, to `logs/temperature-*.csv` | Wi-Fi |
 | `test_stress.ps1` | Song + parallel `/status` pollers + 43 KB upload. The link must never drop and the buffer never run empty | Wi-Fi + ESP USB port |
 
 ## Things to know
@@ -39,7 +41,7 @@ powershell -ExecutionPolicy Bypass -File tools\monitor.ps1
   `PLAYER_HOST`, or `<PLAYER_NAME>.local` when that is empty; the reference song folder is
   `REFERENCE_SONG_DIR`. Every script also takes `-Ip`, `-SongDir`, `-GtPort` and `-EspPort`
   (default ports: GT2560 = `COM5`, ESP = `COM6`; check yours in Device Manager).
-- **If `musicplayer.local` doesn't work** on your PC, use the IP address instead. The router
+- **If `mimic.local` doesn't work** on your PC, use the IP address instead. The router
   hands it out (DHCP), so it can change. Find it on the OLED's idle screen (bottom line), on the
   Settings card, or by typing `wifi` in the ESP console (`console.ps1 -Steps "wifi|2"`).
 - `test_songs.ps1`, `test_stress.ps1` and `test_web.ps1` use the demo songs (`songs/demos`).

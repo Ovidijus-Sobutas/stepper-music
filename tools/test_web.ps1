@@ -43,7 +43,7 @@ function Read-BothBoards {
 # Calls an API path; returns "HTTP <code> '<body>'" or "FAILED: <reason>".
 function Invoke-Api($path, $method = "POST") {
   try {
-    $response = Invoke-WebRequest -Uri "http://$Ip$path" -Method $method -TimeoutSec 5 -UseBasicParsing
+    $response = Invoke-WebRequest -Uri "http://$Ip$path" -Method $method -Headers @{ "X-MIMIC" = "1" } -TimeoutSec 5 -UseBasicParsing
     return "HTTP $($response.StatusCode) '$($response.Content)'"
   } catch { return "FAILED: $($_.Exception.Message)" }
 }

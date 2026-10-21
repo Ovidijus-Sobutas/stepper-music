@@ -48,13 +48,13 @@ function Get-SongList {
 
 # POSTs to an API path; returns "<body>|<HTTP code>".
 function Invoke-Post($path) {
-  return & curl.exe -s -o - -w "|%{http_code}" -X POST "$baseUrl$path"
+  return & curl.exe -s -H "X-MIMIC: 1" -o - -w "|%{http_code}" -X POST "$baseUrl$path"
 }
 
 # Uploads a file under a song name; returns "<body>|<HTTP code> in <ms> ms".
 function Send-Song($file, $songName) {
   $timer = [Diagnostics.Stopwatch]::StartNew()
-  $answer = & curl.exe -s -o - -w "|%{http_code}" -F "file=@$file" "$baseUrl/api/upload?name=$([uri]::EscapeDataString($songName))"
+  $answer = & curl.exe -s -H "X-MIMIC: 1" -o - -w "|%{http_code}" -F "file=@$file" "$baseUrl/api/upload?name=$([uri]::EscapeDataString($songName))"
   return "$answer in $($timer.ElapsedMilliseconds) ms"
 }
 
