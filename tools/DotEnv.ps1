@@ -1,10 +1,31 @@
-# Reads the project's .env file (see .env.example) for the other tools.
-# Usage, from a script in tools\:
-#   . "$PSScriptRoot\DotEnv.ps1"
-#   $settings = Read-DotEnv            # hashtable; missing keys are simply absent
-#   $player = Get-PlayerHost $settings # "mimic.local" unless PLAYER_HOST is set
+<#
+.SYNOPSIS
+  Shared helpers for the scripts in tools\: reads .env and talks to the player and the boards.
+
+.DESCRIPTION
+  Not run on its own: the other scripts dot-source it.
+    . "$PSScriptRoot\DotEnv.ps1"
+    $settings = Read-DotEnv               # hashtable from .env; missing keys are simply absent
+    $player = Resolve-PlayerHost $Ip      # -Ip if given, else PLAYER_HOST, else <PLAYER_NAME>.local
+    Invoke-PlayerPost $player "/api/stop" # POST with the X-MIMIC header the player requires
+    $port = Open-SerialPort $EspPort      # USB serial port without touching DTR/RTS (reset lines)
+    $logDir = Get-LogDir                  # <project>\logs, created if missing
+
+.EXAMPLE
+  . "$PSScriptRoot\DotEnv.ps1"
+#>
 
 $ProjectRoot = (Resolve-Path "$PSScriptRoot\..").Path
+
+# Both boards' USB debug/console speed (USB_BAUD in the two firmwares' config.h).
+$UsbBaud = 115200
+
+# Song and playlist names the player accepts (1-23 characters: letters, digits, space - _ ( ) .).
+$SongNamePattern = '^[A-Za-z0-9 _().-]{1,23}$'
+
+# ---------------------------------------------------------------------------------------------
+# .env
+# ---------------------------------------------------------------------------------------------
 
 # Lines are KEY=value; "#" starts a comment line; empty values count as not set.
 function Read-DotEnv([string]$Path = (Join-Path $ProjectRoot ".env")) {
@@ -20,13 +41,91 @@ function Read-DotEnv([string]$Path = (Join-Path $ProjectRoot ".env")) {
   return $settings
 }
 
+# The player's address from .env: PLAYER_HOST, else <PLAYER_NAME>.local ("mimic.local").
 function Get-PlayerHost($settings) {
   if ($settings.PLAYER_HOST) { return $settings.PLAYER_HOST }
   $name = if ($settings.PLAYER_NAME) { $settings.PLAYER_NAME } else { "mimic" }
   return "$name.local"
 }
 
+# The address a script should use: its -Ip parameter if given, else the one from .env.
+function Resolve-PlayerHost([string]$Ip) {
+  if ($Ip) { return $Ip }
+  return Get-PlayerHost (Read-DotEnv)
+}
+
 function Get-ReferenceSongDir($settings) {
   if ($settings.REFERENCE_SONG_DIR) { return $settings.REFERENCE_SONG_DIR }
   return (Join-Path $ProjectRoot "songs\demos")
+}
+
+# <project>\logs (or a folder below it), created if missing.
+function Get-LogDir([string]$SubFolder = "") {
+  $dir = Join-Path $ProjectRoot "logs"
+  if ($SubFolder) { $dir = Join-Path $dir $SubFolder }
+  New-Item -ItemType Directory -Force $dir | Out-Null
+  return $dir
+}
+
+# ---------------------------------------------------------------------------------------------
+# The player's HTTP API
+# ---------------------------------------------------------------------------------------------
+
+# POSTs to an API path with curl.exe (part of Windows 10/11). Every POST carries the header
+# "X-MIMIC: 1": the player refuses commands without it (no requests from other web pages).
+# Returns "<body>|<HTTP code>", or with -CodeOnly just the HTTP code ("000" = no answer).
+# -FormFile uploads that file as the multipart field "file" (an upload is a POST by itself).
+# -TimeoutSec 0 = no time limit.
+function Invoke-PlayerPost {
+  param([string]$PlayerHost, [string]$Path, [int]$TimeoutSec = 0, [switch]$CodeOnly, [string]$FormFile = "")
+  $curlArgs = @("-s", "-H", "X-MIMIC: 1")
+  if ($TimeoutSec -gt 0) { $curlArgs += "-m", $TimeoutSec }
+  if ($FormFile) { $curlArgs += "-F", "file=@$FormFile" } else { $curlArgs += "-X", "POST" }
+  if ($CodeOnly) { $curlArgs += "-o", "NUL", "-w", "%{http_code}" } else { $curlArgs += "-o", "-", "-w", "|%{http_code}" }
+  return (& curl.exe @curlArgs "http://$PlayerHost$Path")
+}
+
+# ---------------------------------------------------------------------------------------------
+# USB serial ports
+# ---------------------------------------------------------------------------------------------
+
+# Opens a board's USB port with DTR and RTS low: they are wired to the boards' reset/boot pins.
+# (The GT2560's FTDI + bootloader may still reset it once when the port opens.)
+# Throws a clear error if the port is missing or held by another program.
+function Open-SerialPort([string]$PortName, [int]$BaudRate = $UsbBaud) {
+  $serial = New-Object System.IO.Ports.SerialPort $PortName, $BaudRate
+  $serial.DtrEnable = $false; $serial.RtsEnable = $false
+  try { $serial.Open() }
+  catch {
+    $reason = if ($_.Exception.InnerException) { $_.Exception.InnerException.Message } else { $_.Exception.Message }
+    throw ("Cannot open $PortName ($reason) Check the port in Device Manager, " +
+           "and close tools\monitor.ps1 and any Arduino IDE serial monitor.")
+  }
+  return $serial
+}
+
+# ---------------------------------------------------------------------------------------------
+# Microphone (Windows' own winmm recorder, nothing to install)
+# ---------------------------------------------------------------------------------------------
+
+# Sends one MCI command string, e.g. "record rec". Throws if winmm reports an error.
+function Invoke-Mci([string]$Command) {
+  if (-not ("Win32.Mci" -as [type])) {
+    Add-Type -Namespace Win32 -Name Mci -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("winmm.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+public static extern int mciSendString(string command, System.Text.StringBuilder result, int length, System.IntPtr callback);
+'@
+  }
+  $result = New-Object Text.StringBuilder 256
+  $code = [Win32.Mci]::mciSendString($Command, $result, 256, [IntPtr]::Zero)
+  if ($code -ne 0) { throw "MCI error $code on: $Command" }
+}
+
+# A file name as a song name the player accepts (1-23 characters: letters, digits, space - _ ( ) .).
+function Get-SongName([string]$baseName) {
+  $name = ($baseName -replace '_', ' ' -replace '[^A-Za-z0-9 ().-]', '').Trim()
+  if ($name.Length -gt 23 -and $name.Contains(' - ')) { $name = $name.Substring(0, $name.IndexOf(' - ')) }
+  if ($name.Length -gt 23) { $name = $name.Substring(0, 23).Trim() }
+  if (-not $name) { $name = 'song' }
+  return $name.Substring(0, 1).ToUpper() + $name.Substring(1)
 }

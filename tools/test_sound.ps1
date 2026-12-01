@@ -11,11 +11,8 @@
   GT2560 reports ([CFG] line), so it checks the whole path page -> ESP -> GT2560.
 
   Only the ESP's USB port is opened. Opening the GT2560's port would reset it, which this test
-  must avoid. Close tools/monitor.ps1 and any Arduino IDE serial monitor first.
-
-  Changed 2026-10: the style list now uses the current style ids from
-  esp8266_player/src/music/Sound.cpp. The old list had "fullstep", "punchy" and "push", which
-  were removed in ESP 0.7.1. The script now ends on "balanced" instead of "smooth".
+  must avoid. Close tools\monitor.ps1 and any Arduino IDE serial monitor first.
+  The style ids below must match esp8266_player/src/music/Sound.cpp.
 
 .PARAMETER Ip
   The player's address (IP or name). Default: PLAYER_HOST from .env, else <PLAYER_NAME>.local.
@@ -27,20 +24,19 @@
 #>
 param([string]$Ip = "", [string]$EspPort = "COM6")
 . "$PSScriptRoot\DotEnv.ps1"
-if (-not $Ip) { $Ip = Get-PlayerHost (Read-DotEnv) }
+$player = Resolve-PlayerHost $Ip
 
-$baseUrl = "http://$Ip"
+$baseUrl = "http://$player"
 # Styles to switch through during the song (ids from Sound.cpp). The list ends with "smooth"
 # (grain 1, octave 0) because the fine-tune check below expects that starting point.
 $stylesToTry = "soft", "fastsmooth", "deep", "smoothlow", "fastbalanced", "smooth"
 $finalStyle = "balanced"   # the owner's chosen style: left set when the test ends
 
-$espSerial = New-Object System.IO.Ports.SerialPort $EspPort, 115200
-$espSerial.DtrEnable = $false; $espSerial.RtsEnable = $false   # DTR/RTS would reset the ESP
-$espSerial.Open(); $espSerial.ReadExisting() | Out-Null
+$espSerial = Open-SerialPort $EspPort   # DTR/RTS stay low: they would reset the ESP
+$espSerial.ReadExisting() | Out-Null
 
 # POSTs to an API path; returns "<body>|<HTTP code>".
-function Invoke-Post($path) { & curl.exe -s -H "X-MIMIC: 1" -o - -w "|%{http_code}" -X POST "$baseUrl$path" }
+function Invoke-Post($path) { Invoke-PlayerPost $player $path }
 
 # Asks the ESP console for the GT2560's current drive settings; returns its [CFG] line.
 function Get-GtSettings {

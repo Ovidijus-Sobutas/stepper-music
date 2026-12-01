@@ -14,7 +14,7 @@
 #include <vector>
 
 struct SongInfo {
-  char name[24];      // file name without ".stepper"
+  char name[24];      // file name without ".stepper" (SongLibrary::MAX_NAME + 1)
   uint32_t notes;
   uint32_t lengthMs;  // end of the latest note
   uint32_t bytes;
@@ -66,8 +66,9 @@ private:
 
   std::vector<SongInfo> songs_;
   File upload_;
-  char uploadName_[24] = "";
+  char uploadName_[MAX_NAME + 1] = "";
   bool uploadFailed_ = false;
   size_t uploadBytes_ = 0;
   size_t uploadLimit_ = 0;  // free space at the start of the upload, minus a reserve
 };
+static_assert(sizeof(SongInfo::name) == SongLibrary::MAX_NAME + 1, "SongInfo::name must hold MAX_NAME characters");

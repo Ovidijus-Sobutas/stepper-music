@@ -1,13 +1,15 @@
+// Streams one song (or a motor test) to the GT2560. See Player.h.
 #include "Player.h"
 #include "../config.h"
+#include "../system/Log.h"
 
 void Player::listSongs() const {
-  Serial.printf("Songs in flash (%lu of %lu KB used):\n", (unsigned long)(library_.usedBytes() / 1024),
-                (unsigned long)(library_.totalBytes() / 1024));
+  LOGF("Songs in flash (%lu of %lu KB used):\n", (unsigned long)(library_.usedBytes() / 1024),
+       (unsigned long)(library_.totalBytes() / 1024));
   for (size_t i = 0; i < library_.count(); i++) {
     const SongInfo &song = library_.at(i);
-    Serial.printf("  %-24s %5lu notes  %6.1f s  %6lu bytes\n", song.name, (unsigned long)song.notes,
-                  song.lengthMs / 1000.0, (unsigned long)song.bytes);
+    LOGF("  %-24s %5lu notes  %6.1f s  %6lu bytes\n", song.name, (unsigned long)song.notes,
+         song.lengthMs / 1000.0, (unsigned long)song.bytes);
   }
 }
 
@@ -80,7 +82,7 @@ bool Player::seek(uint32_t ms) {
 bool Player::play(const char *name, uint32_t startMs) {
   const SongInfo *info = library_.find(name);
   if (!info) {
-    Serial.printf("[PLAYER] no song called '%s' (type 'songs')\n", name);
+    LOGF("[PLAYER] no song called '%s' (type 'songs')\n", name);
     return false;
   }
   if (startMs >= info->lengthMs) startMs = 0;
@@ -89,12 +91,12 @@ bool Player::play(const char *name, uint32_t startMs) {
     queuedStartMs_ = startMs;
     queuedTest_ = false;
     stopCurrent();
-    Serial.printf("[PLAYER] '%s' queued, stopping what is running\n", info->name);
+    LOGF("[PLAYER] '%s' queued, stopping what is running\n", info->name);
     return true;
   }
   songFile_ = library_.open(info->name);
   if (!songFile_) {
-    Serial.printf("[PLAYER] cannot open '%s'\n", info->name);
+    LOGF("[PLAYER] cannot open '%s'\n", info->name);
     return false;
   }
   strlcpy(songName_, info->name, sizeof(songName_));
@@ -116,8 +118,8 @@ bool Player::play(const char *name, uint32_t startMs) {
   mode_ = Mode::SONG;
   songStep_ = SongStep::LOAD;
   startedMs_ = lastLogMs_ = millis();
-  Serial.printf("[PLAYER] playing '%s': %lu notes, %.1f s, from %.1f s, style %s\n", songName_,
-                (unsigned long)noteCount_, lengthMs_ / 1000.0, startMs_ / 1000.0, sound_.styleName());
+  LOGF("[PLAYER] playing '%s': %lu notes, %.1f s, from %.1f s, style %s\n", songName_,
+       (unsigned long)noteCount_, lengthMs_ / 1000.0, startMs_ / 1000.0, sound_.styleName());
   return true;
 }
 
@@ -148,7 +150,7 @@ void Player::resume() {
 void Player::setLevel(uint8_t level) {
   String error;
   sound_.set("level", constrain(level, 1, MAX_LEVEL), error);  // reaches the GT2560 through the sound sync
-  Serial.printf("[PLAYER] level %u\n", this->level());
+  LOGF("[PLAYER] level %u\n", this->level());
 }
 
 bool Player::startMotorTest(int motor, uint8_t note, uint16_t ms) {
@@ -224,7 +226,7 @@ bool Player::sendRequest(RequestKind kind, const char *type, const char *args) {
 void Player::finish(const char *message, EndReason reason) {
   lastEnd_ = reason;
   endCount_++;
-  Serial.printf("[PLAYER] %s\n", message);
+  LOGF("[PLAYER] %s\n", message);
   strlcpy(lastMessage_, message, sizeof(lastMessage_));
   if (songFile_) songFile_.close();
   mode_ = Mode::IDLE;
@@ -248,21 +250,21 @@ void Player::pollTest() {
   if (requestSeq_ >= 0) {
     if (!gt_.finished(requestSeq_)) return;
     if (!gt_.succeeded(requestSeq_))
-      Serial.printf("[TEST] motor %d (%s): GT2560 refused the test tone\n", testMotor_, motorName);
+      LOGF("[TEST] motor %d (%s): GT2560 refused the test tone\n", testMotor_, motorName);
     requestSeq_ = -1;
     testNextMs_ = millis() + testMs_ + 400;  // tone length + a gap
     testMotor_++;
     return;
   }
   if (testMotor_ > testLastMotor_) {
-    if (millis() >= testNextMs_) finish("motor test done, all motors released");
+    if ((int32_t)(millis() - testNextMs_) >= 0) finish("motor test done, all motors released");
     return;
   }
-  if (millis() < testNextMs_) return;
+  if ((int32_t)(millis() - testNextMs_) < 0) return;  // wrap-safe
   char args[24];
   snprintf(args, sizeof(args), "%d,%u,%u", testMotor_, testNote_, testMs_);
   if (sendRequest(RequestKind::OTHER, "TEST", args))
-    Serial.printf("[TEST] motor %d (%s): note %u for %u ms\n", testMotor_, motorName, testNote_, testMs_);
+    LOGF("[TEST] motor %d (%s): note %u for %u ms\n", testMotor_, motorName, testNote_, testMs_);
 }
 
 // ---------------------------------------------------------------- song
@@ -300,7 +302,7 @@ void Player::pollSong() {
     return;
   }
   bool notesLeft = carriedSent_ < carriedCount_ || nextNote_ < noteCount_;
-  bool prefilled = !notesLeft || sentCount() >= PREFILL_NOTES || gt_.gtFreeSlots() <= GT_MIN_FREE_SLOTS;
+  bool prefilled = !notesLeft || notesSent_ >= PREFILL_NOTES || gt_.gtFreeSlots() <= GT_MIN_FREE_SLOTS;
   if (!playAcknowledged_ && prefilled) {
     sendRequest(RequestKind::PLAY, "PLAY");
     return;
@@ -339,7 +341,7 @@ bool Player::handleSongReply() {
     // its LINK_TIMEOUT_MS (6 s), so try again a few times before stopping the song.
     bool noReply = !strcmp(gt_.lastError(), "NO REPLY");
     if (noReply && ++linkFailures_ < MAX_LINK_FAILURES) {
-      Serial.printf("[PLAYER] link hiccup %u, trying again\n", linkFailures_);
+      LOGF("[PLAYER] link hiccup %u, trying again\n", linkFailures_);
       return false;  // the same step is sent again on the next poll
     }
     char message[64];
@@ -365,7 +367,7 @@ bool Player::handleSongReply() {
       break;
     case RequestKind::PLAY:
       playAcknowledged_ = true;
-      Serial.printf("[PLAYER] PLAY (%lu notes buffered)\n", (unsigned long)sentCount());
+      LOGF("[PLAYER] PLAY (%lu notes buffered)\n", (unsigned long)notesSent_);
       break;
     case RequestKind::END:
       endAcknowledged_ = true;
@@ -428,9 +430,9 @@ void Player::logProgress(uint32_t now) {
   if (now - lastLogMs_ < PLAYER_LOG_MS) return;
   lastLogMs_ = now;
   uint32_t lastSentTimeMs = nextNote_ ? readEvent(nextNote_ - 1).timeMs : 0;
-  Serial.printf("[PLAYER] %s: sent %lu/%lu notes (up to %.1f s of %.1f s), GT2560 free=%u state=%s\n", songName_,
-                (unsigned long)nextNote_, (unsigned long)noteCount_, lastSentTimeMs / 1000.0, lengthMs_ / 1000.0,
-                gt_.gtFreeSlots(), gt_.gtState());
+  LOGF("[PLAYER] %s: sent %lu/%lu notes (up to %.1f s of %.1f s), GT2560 free=%u state=%s\n", songName_,
+       (unsigned long)nextNote_, (unsigned long)noteCount_, lastSentTimeMs / 1000.0, lengthMs_ / 1000.0,
+       gt_.gtFreeSlots(), gt_.gtState());
 }
 
 // Each note ack reports the free space; when the buffer is full, ask with a PING now and then.
@@ -456,8 +458,9 @@ void Player::sendNextNoteOrPoll(uint32_t now) {
 void Player::sendEnd() {
   char args[12];
   snprintf(args, sizeof(args), "%lu", (unsigned long)(lengthMs_ - startMs_));
-  sendRequest(RequestKind::END, "END", args);
-  Serial.println(F("[PLAYER] all notes sent, waiting for the song to finish"));
+  // Logged only when sent: while the link is busy (heartbeat) the END is tried again next poll.
+  if (sendRequest(RequestKind::END, "END", args))
+    Serial.println(F("[PLAYER] all notes sent, waiting for the song to finish"));
 }
 
 void Player::pollGtEvery(uint32_t now, uint32_t intervalMs) {
@@ -470,7 +473,7 @@ void Player::printStatus() const {
   if (mode_ == Mode::IDLE) Serial.println(F("[PLAYER] idle"));
   else if (mode_ == Mode::TEST) Serial.println(F("[PLAYER] motor test running"));
   else
-    Serial.printf("[PLAYER] %s%s: sent %lu/%lu notes, GT2560 free=%u state=%s\n", songName_,
-                  paused_ ? " (paused)" : "", (unsigned long)nextNote_, (unsigned long)noteCount_, gt_.gtFreeSlots(),
-                  gt_.gtState());
+    LOGF("[PLAYER] %s%s: sent %lu/%lu notes, GT2560 free=%u state=%s\n", songName_,
+         paused_ ? " (paused)" : "", (unsigned long)nextNote_, (unsigned long)noteCount_, gt_.gtFreeSlots(),
+         gt_.gtState());
 }

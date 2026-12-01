@@ -1,18 +1,17 @@
+// What plays next, and the playlists. See Queue.h.
 #include "Queue.h"
 #include <LittleFS.h>
 #include <algorithm>
+#include "../system/Log.h"
 
-static const char *const PLAYLIST_DIR = SongLibrary::PLAYLIST_DIR;
 static const char SETTINGS_FILE[] = "/config/queue.txt";
 static const uint8_t MAX_REST_SECONDS = 60;
 static const size_t MAX_PLAYLIST_SONGS = 200;
 
-static String playlistPath(const char *name) { return SongLibrary::playlistPath(name); }
-
 // ---------------------------------------------------------------- settings
 
 void Queue::begin() {
-  LittleFS.mkdir(PLAYLIST_DIR);
+  LittleFS.mkdir(SongLibrary::PLAYLIST_DIR);
   File file = LittleFS.open(SETTINGS_FILE, "r");
   if (!file) return;
   while (file.available()) {
@@ -59,8 +58,8 @@ bool Queue::start(std::vector<String> songs, bool shuffle, const char *source) {
   strlcpy(sourceName_, source, sizeof(sourceName_));
   active_ = true;
   nextSongAtMs_ = 0;
-  Serial.printf("[QUEUE] %s: %u songs%s, repeat %s\n", sourceName_, (unsigned)playOrder_.size(),
-                shuffle ? " shuffled" : "", repeatName(repeat_));
+  LOGF("[QUEUE] %s: %u songs%s, repeat %s\n", sourceName_, (unsigned)playOrder_.size(),
+       shuffle ? " shuffled" : "", repeatName(repeat_));
   return playAt(0);
 }
 
@@ -192,9 +191,17 @@ Queue::Playlist Queue::readPlaylist(const String &name, File &file) {
   return playlist;
 }
 
+size_t Queue::playlistCount() const {
+  size_t count = 0;
+  Dir dir = LittleFS.openDir(SongLibrary::PLAYLIST_DIR);
+  while (dir.next())
+    if (dir.fileName().endsWith(".txt")) count++;
+  return count;
+}
+
 std::vector<Queue::Playlist> Queue::playlists() const {
   std::vector<Playlist> result;
-  Dir dir = LittleFS.openDir(PLAYLIST_DIR);
+  Dir dir = LittleFS.openDir(SongLibrary::PLAYLIST_DIR);
   while (dir.next()) {
     String fileName = dir.fileName();
     if (!fileName.endsWith(".txt")) continue;
@@ -211,16 +218,16 @@ bool Queue::savePlaylist(const char *name, const std::vector<String> &songs, Str
   if (!SongLibrary::validName(name)) { error = SongLibrary::INVALID_NAME_MESSAGE; return false; }
   if (songs.empty()) { error = "Add at least one song"; return false; }
   if (songs.size() > MAX_PLAYLIST_SONGS) { error = "At most 200 songs"; return false; }
-  File file = LittleFS.open(playlistPath(name), "w");
+  File file = LittleFS.open(SongLibrary::playlistPath(name), "w");
   if (!file) { error = "Could not save"; return false; }
   for (const String &song : songs) file.println(song);
   file.close();
-  Serial.printf("[QUEUE] playlist '%s' saved: %u songs\n", name, (unsigned)songs.size());
+  LOGF("[QUEUE] playlist '%s' saved: %u songs\n", name, (unsigned)songs.size());
   return true;
 }
 
 bool Queue::deletePlaylist(const char *name, String &error) {
-  if (!SongLibrary::validName(name) || !LittleFS.remove(playlistPath(name))) {
+  if (!SongLibrary::validName(name) || !LittleFS.remove(SongLibrary::playlistPath(name))) {
     error = "No such playlist";
     return false;
   }

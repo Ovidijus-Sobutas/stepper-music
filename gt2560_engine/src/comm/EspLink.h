@@ -10,6 +10,6 @@ namespace esplink {
 void begin();       // opens Serial1 and announces BOOT to the ESP
 void poll();        // call every loop: reads frames, answers them, checks the safety timeout
 bool connected();   // a valid frame arrived within LINK_TIMEOUT_MS
-uint32_t timeouts();
+uint32_t timeouts();  // link timeouts since start (also in the STAT reply)
 
 }  // namespace esplink

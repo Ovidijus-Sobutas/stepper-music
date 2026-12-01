@@ -1,5 +1,6 @@
-// Motor power and board safety: owns the stepper ENABLE pins, the heater pins and the fan.
+// Motor power and board safety: owns the stepper ENABLE and DIR pins and the heater pins.
 // Step pulses come from ToneGenerator; this module only decides which drivers are powered.
+// (The FAN output is the guitar light: see light/Light.h.)
 #pragma once
 #include <Arduino.h>
 

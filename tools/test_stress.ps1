@@ -47,24 +47,22 @@ param(
   [string]$SongDir = ""
 )
 . "$PSScriptRoot\DotEnv.ps1"
-$localSettings = Read-DotEnv
-if (-not $Ip) { $Ip = Get-PlayerHost $localSettings }
+$player = Resolve-PlayerHost $Ip
 if (-not $SongDir) { $SongDir = Join-Path $ProjectRoot "songs\demos" }
 
-$baseUrl = "http://$Ip"
+$baseUrl = "http://$player"
 $uploadName = "Stress upload"
 $uploadFile = "$env:TEMP\$uploadName.stepper"
 $uploadDelaySeconds = 8   # upload after the pollers have been running for a while
 
-$espSerial = New-Object System.IO.Ports.SerialPort $EspPort, 115200
-$espSerial.DtrEnable = $false; $espSerial.RtsEnable = $false   # DTR/RTS would reset the ESP
-$espSerial.Open(); $espSerial.ReadExisting() | Out-Null
+$espSerial = Open-SerialPort $EspPort   # DTR/RTS stay low: they would reset the ESP
+$espSerial.ReadExisting() | Out-Null
 $espLog = ""
 
 # Plays the song; retries until /status reports mode "song". Returns $true if it started.
 function Start-TestSong {
   for ($attempt = 0; $attempt -lt 15; $attempt++) {
-    & curl.exe -s -H "X-MIMIC: 1" -m 5 -X POST "$baseUrl/api/play?song=$([uri]::EscapeDataString($Song))" | Out-Null
+    Invoke-PlayerPost $player "/api/play?song=$([uri]::EscapeDataString($Song))" -TimeoutSec 5 | Out-Null
     Start-Sleep 2
     try { if ((Invoke-RestMethod "$baseUrl/status" -TimeoutSec 5).mode -eq "song") { return $true } } catch { }
   }
@@ -88,7 +86,7 @@ function Start-StatusPoller {
   }
 }
 
-if (-not (Start-TestSong)) { "could not start '$Song' - is the ESP reachable at $Ip?"; $espSerial.Close(); return }
+if (-not (Start-TestSong)) { "could not start '$Song' - is the player reachable at $player?"; $espSerial.Close(); return }
 
 $pollerJobs = if ($Clients -le 0) { @() } else { 1..$Clients | ForEach-Object { Start-StatusPoller } }
 
@@ -96,7 +94,7 @@ Start-Sleep $uploadDelaySeconds
 if (-not $NoUpload) {
   Copy-Item (Join-Path $SongDir "Eine kleine Nachtmusik.stepper") $uploadFile -Force
   $timer = [Diagnostics.Stopwatch]::StartNew()
-  $answer = & curl.exe -s -H "X-MIMIC: 1" -m 60 -w "|%{http_code}" -F "file=@$uploadFile" "$baseUrl/api/upload?name=Stress%20upload"
+  $answer = Invoke-PlayerPost $player "/api/upload?name=$([uri]::EscapeDataString($uploadName))" -TimeoutSec 60 -FormFile $uploadFile
   "upload 43 KB during playback: $answer in $($timer.ElapsedMilliseconds) ms"
 }
 
@@ -113,8 +111,7 @@ $espLog += $espSerial.ReadExisting()
 $espSerial.Write("stat`n"); Start-Sleep 1; $espLog += $espSerial.ReadExisting()   # final link counters
 $espSerial.Close()
 
-$logDir = Join-Path $PSScriptRoot "..\logs"; New-Item -ItemType Directory -Force $logDir | Out-Null
-[IO.File]::WriteAllText((Join-Path $logDir "stress_esp.log"), $espLog)
+[IO.File]::WriteAllText((Join-Path (Get-LogDir) "stress_esp.log"), $espLog)
 
 # "GT2560 playback ... buffered=N ..." lines come from the console's "status" command.
 $playbackLines = $espLog -split "`n" | Where-Object { $_ -match "GT2560 playback" }
@@ -126,7 +123,7 @@ $lastPlayback = ($playbackLines | Select-Object -Last 1)
 ($espLog -split "`n" | Where-Object { $_ -match "STAT:|ESP:|no reply|stopped|booting|\[LOOP\]|NOT CONNECTED" }) -join "`n"
 
 # Clean up: stop the song and remove the uploaded test song.
-& curl.exe -s -H "X-MIMIC: 1" -m 5 -X POST "$baseUrl/api/stop" | Out-Null
-& curl.exe -s -H "X-MIMIC: 1" -m 5 -X POST "$baseUrl/api/delete?song=Stress%20upload" | Out-Null
+Invoke-PlayerPost $player "/api/stop" -TimeoutSec 5 | Out-Null
+Invoke-PlayerPost $player "/api/delete?song=$([uri]::EscapeDataString($uploadName))" -TimeoutSec 5 | Out-Null
 Remove-Item $uploadFile -ErrorAction SilentlyContinue
 "cleaned up"

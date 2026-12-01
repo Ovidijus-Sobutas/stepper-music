@@ -1,4 +1,4 @@
-/* Music Player page styles. Light theme by default, dark theme follows the phone's setting. */
+/* MIMIC page styles. Light theme by default, dark theme follows the phone's setting. */
 
 :root {
   --bg: #f4f4f5;
@@ -136,6 +136,24 @@ h2 {
   margin: 0 0 12px;
 }
 
+/* A sub-section inside a card (Note tester, Instruments, ...) */
+h3 {
+  font-size: 16px;
+  margin: 16px 0 4px;
+}
+
+.heading-row h3 {
+  margin: 0;
+}
+
+.heading-row {
+  margin-top: 12px;
+}
+
+.strong {
+  font-weight: 600;
+}
+
 a {
   color: var(--accent);
 }
@@ -176,7 +194,7 @@ a {
 
 .two-columns {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));  /* minmax: long choices never widen the card */
   gap: 0 12px;
 }
 
@@ -245,6 +263,9 @@ button.wide {
 
 .button-row button {
   flex: 1;
+  min-width: 0;  /* six transport buttons share a phone-width row */
+  padding-left: 4px;
+  padding-right: 4px;
 }
 
 label {
@@ -278,6 +299,8 @@ label.check input {
 
 input[type=range] {
   width: 100%;
+  margin-left: 0;  /* the browser's side margins would make it wider than its column */
+  margin-right: 0;
   accent-color: var(--accent);
 }
 
@@ -322,6 +345,15 @@ input[type=range] {
 
 .times {
   padding: 0;
+}
+
+/* ⏮ -10 s Pause Stop +10 s ⏭ in one phone-width row: the words get more room than the symbols */
+.transport #pauseButton {
+  flex-grow: 2.1;
+}
+
+.transport #stopButton {
+  flex-grow: 1.2;
 }
 
 #queueInfo,
@@ -380,7 +412,7 @@ h2.no-gap {
 
 .style-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));  /* minmax: long choices never widen the card */
   gap: 8px;
 }
 

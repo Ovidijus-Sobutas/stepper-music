@@ -1,23 +1,25 @@
+// The songs in flash: list, demos, rename/delete and uploads. See SongLibrary.h.
 #include "SongLibrary.h"
 #include <LittleFS.h>
 #include <algorithm>
 #include "EmbeddedSongs.h"
+#include "../system/Log.h"
 
-// No yield() or delay() anywhere in this class: web requests (async server) are handled when the
-// main loop yields, and must never find the song list half rebuilt.
+// Web requests (async server) are handled when the main loop yields, and must never find the
+// song list half rebuilt: no yield() or delay() in scan() or anything that changes songs_. The
+// only yield() is in writeEmbeddedSong, which runs before the list is rebuilt.
 
 static const char SONG_DIR[] = "/songs";
 static const char SONG_EXTENSION[] = ".stepper";
 static const char UPLOAD_TEMP_PATH[] = "/songs/.upload";
 static const char DEMOS_MARKER_PATH[] = "/config/demos-installed";
 static const char PLAYLISTS_MARKER_PATH[] = "/config/playlists-installed";
-const char SongLibrary::PLAYLIST_DIR[] = "/playlists";
-
-String SongLibrary::playlistPath(const char *name) { return String(PLAYLIST_DIR) + "/" + name + ".txt"; }
 static const uint32_t UPLOAD_SPACE_RESERVE = 16384;  // never fill the file system completely
 
+const char SongLibrary::PLAYLIST_DIR[] = "/playlists";
 const char SongLibrary::INVALID_NAME_MESSAGE[] = "Name: 1-23 letters, digits, spaces, - _ ( ) .";
 
+String SongLibrary::playlistPath(const char *name) { return String(PLAYLIST_DIR) + "/" + name + ".txt"; }
 String SongLibrary::pathFor(const char *name) { return String(SONG_DIR) + "/" + name + SONG_EXTENSION; }
 
 bool SongLibrary::validName(const char *name) {
@@ -69,7 +71,7 @@ bool SongLibrary::readInfo(File &file, SongInfo &info, String &error) {
   uint32_t eventsLeft = eventCount;
   while (eventsLeft) {
     uint32_t take = min<uint32_t>(eventsLeft, sizeof(block) / EVENT_BYTES);
-    if (file.read(block, take * EVENT_BYTES) != take * EVENT_BYTES) {
+    if (file.read(block, take * EVENT_BYTES) != (int)(take * EVENT_BYTES)) {
       error = "Read error";
       return false;
     }
@@ -100,7 +102,7 @@ void SongLibrary::scan() {
     File file = dir.openFile("r");
     String error;
     if (readInfo(file, info, error)) songs_.push_back(info);
-    else Serial.printf("[SONGS] skipping %s: %s\n", fileName.c_str(), error.c_str());
+    else LOGF("[SONGS] skipping %s: %s\n", fileName.c_str(), error.c_str());
     file.close();
   }
   std::sort(songs_.begin(), songs_.end(),
@@ -118,8 +120,8 @@ bool SongLibrary::begin() {
   installDemosOnFirstStart();
   installPlaylistsOnce();
   scan();
-  Serial.printf("[SONGS] %u songs, %lu of %lu KB used\n", (unsigned)songs_.size(),
-                (unsigned long)(usedBytes() / 1024), (unsigned long)(totalBytes() / 1024));
+  LOGF("[SONGS] %u songs, %lu of %lu KB used\n", (unsigned)songs_.size(),
+       (unsigned long)(usedBytes() / 1024), (unsigned long)(totalBytes() / 1024));
   return true;
 }
 
@@ -130,7 +132,7 @@ void SongLibrary::installDemosOnFirstStart() {
   File marker = LittleFS.open(DEMOS_MARKER_PATH, "w");
   marker.print("1");
   marker.close();
-  Serial.printf("[SONGS] first start: installed %d demo songs\n", installed);
+  LOGF("[SONGS] first start: installed %d demo songs\n", installed);
 }
 
 // The public demos and the owner's own built-in songs (see EmbeddedSongs.h).
@@ -274,7 +276,7 @@ bool SongLibrary::endUpload(String &error) {
     error = "Could not save";
     return false;
   }
-  Serial.printf("[SONGS] saved '%s': %lu notes, %.1f s\n", uploadName_, (unsigned long)info.notes, info.lengthMs / 1000.0);
+  LOGF("[SONGS] saved '%s': %lu notes, %.1f s\n", uploadName_, (unsigned long)info.notes, info.lengthMs / 1000.0);
   scan();
   return true;
 }

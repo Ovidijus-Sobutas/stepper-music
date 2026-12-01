@@ -1,6 +1,8 @@
+// OLED status screens. See Display.h.
 #include "Display.h"
 #include <U8g2lib.h>
 #include "../config.h"
+#include "../system/Log.h"
 
 static U8G2_SSD1306_128X64_NONAME_F_4W_SW_SPI oled(U8G2_R0, OLED_CLOCK_PIN, OLED_DATA_PIN, U8X8_PIN_NONE,
                                                    OLED_DC_PIN, OLED_RESET_PIN);
@@ -133,10 +135,11 @@ uint32_t Display::layoutSignature(Screen screen, int resetCountdown, const Playe
   return hash;
 }
 
-uint32_t Display::progressSignature(const Player &player, const Gt2560Link &gt) {
+uint32_t Display::progressSignature(const Player &player, const Gt2560Link & /*gt*/) {
   uint32_t lengthMs = player.lengthMs() ? player.lengthMs() : 1;
-  uint32_t seconds = gt.gtSongMs() / 1000;
-  uint32_t barWidth = (uint32_t)PROGRESS_BAR_WIDTH * min(gt.gtSongMs(), lengthMs) / lengthMs;
+  uint32_t positionMs = player.positionMs();  // includes the seek point, as draw() shows it
+  uint32_t seconds = positionMs / 1000;
+  uint32_t barWidth = (uint32_t)PROGRESS_BAR_WIDTH * min(positionMs, lengthMs) / lengthMs;
   return hashAdd(hashAdd(HASH_START, &seconds, 4), &barWidth, 4);
 }
 
@@ -156,11 +159,11 @@ void Display::draw(Screen screen, int resetCountdown, const Player &player, cons
 void Display::reportDrawTime(bool fullRedraw, uint32_t us) {
   if (fullRedraw && !reportedFullDraw_) {
     reportedFullDraw_ = true;
-    Serial.printf("[OLED] full screen update: %.1f ms\n", us / 1000.0);
+    LOGF("[OLED] full screen update: %.1f ms\n", us / 1000.0);
   }
   if (!fullRedraw && !reportedPartialDraw_) {
     reportedPartialDraw_ = true;
-    Serial.printf("[OLED] progress update: %.1f ms\n", us / 1000.0);
+    LOGF("[OLED] progress update: %.1f ms\n", us / 1000.0);
   }
 }
 
@@ -221,7 +224,7 @@ void Display::drawResetCountdown(int seconds) {
 }
 
 void Display::drawSong(const Player &player, const Gt2560Link &gt, const Queue &queue) {
-  char line[32], elapsed[8], total[8];
+  char line[32], elapsed[10], total[10];  // "mm:ss", with room for any time
 
   // Title with a play or pause symbol.
   oled.setFont(u8g2_font_7x14B_tf);

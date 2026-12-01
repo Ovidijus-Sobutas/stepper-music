@@ -163,20 +163,19 @@ static uint8_t pushSizeFor(uint16_t period, uint16_t spacing) {
   return t < 1 ? 1 : (uint8_t)t;
 }
 
-// Even mode: the motor turns continuously at one full step per note period, so the step rate
-// heard is the note itself (as in jzkmath's Arduino MIDI stepper instrument, which runs the
-// drivers in full-step mode with one step per period). With microstepping, one full step is
-// `microsteps` evenly spaced steps. A note that would exceed the step budget is played an
-// octave lower instead of being cut short.
-// The grain: microsteps sent together, a power of two that divides the microstepping.
+// Even mode grain: microsteps sent together, a power of two that divides the microstepping.
 static uint8_t evenModePulsesPerStep() {
   uint8_t g = settings.group ? settings.group : 1;
   while (g > 1 && (g > settings.microsteps || settings.microsteps % g)) g >>= 1;
   return g;
 }
 
-// Even mode: `microsteps` steps per note period, sent as microsteps / group interrupts of
-// `group` pulses each, evenly spaced over the period.
+// Even mode: the motor turns continuously at one full step per note period, so the step rate
+// heard is the note itself (as in jzkmath's Arduino MIDI stepper instrument, which runs the
+// drivers in full-step mode with one step per period). With microstepping, one full step is
+// `microsteps` steps, sent as microsteps / group interrupts of `group` pulses each, evenly
+// spaced over the period. A note that would exceed the step budget is played an octave lower
+// instead of being cut short.
 static void planEvenMode(uint16_t notePeriod, uint16_t &period, uint16_t &spacing, uint8_t &target,
                          uint8_t &group) {
   uint8_t k = settings.microsteps;

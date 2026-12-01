@@ -92,31 +92,38 @@ private:
 
   void pollTest();
 
+  // Seek: the rest of a note still sounding at the start point is only played if this long.
+  static const uint16_t MIN_CARRIED_MS = 60;
+  // 4 x LINK_TRIES x 100 ms ~ 3.2 s of retries, well under the GT2560's 6 s link timeout.
+  static const uint8_t MAX_LINK_FAILURES = 4;
+
   Gt2560Link &gt_;
   SongLibrary &library_;
   Sound &sound_;
+  MotorMap motors_;
   Mode mode_ = Mode::IDLE;
-  SongStep songStep_ = SongStep::LOAD;
+
+  // Link requests
   int requestSeq_ = -1;  // -1: no request of the player in flight
   RequestKind requestKind_ = RequestKind::NONE;
   Control control_ = Control::NONE;  // user control waiting to be sent
   int idleSoundSeq_ = -1;            // sound setting sent while idle
   uint8_t sentSoundKey_ = 0;         // the sound setting in flight (Sound::markSent once acknowledged)
   long sentSoundValue_ = 0;
-  uint8_t linkFailures_ = 0;  // requests in a row that got no reply
-  // 4 x LINK_TRIES x 100 ms ~ 3.2 s of retries, well under the GT2560's 6 s link timeout.
-  static const uint8_t MAX_LINK_FAILURES = 4;
+  uint8_t linkFailures_ = 0;         // requests in a row that got no reply
 
   // Started when the current song/test has ended.
-  char queuedSong_[24] = "";
+  char queuedSong_[SongLibrary::MAX_NAME + 1] = "";
   uint32_t queuedStartMs_ = 0;
   bool queuedTest_ = false;
   int queuedTestMotor_ = 0;
   uint8_t queuedTestNote_ = 60;
   uint16_t queuedTestMs_ = 1000;
 
+  // The song being played
+  SongStep songStep_ = SongStep::LOAD;
   File songFile_;
-  char songName_[24] = "";
+  char songName_[SongLibrary::MAX_NAME + 1] = "";
   uint32_t noteCount_ = 0;
   uint32_t nextNote_ = 0;  // index of the next note to send
   uint32_t lengthMs_ = 0;
@@ -124,13 +131,10 @@ private:
   // Seek: notes that started before startMs_ and still sound there, sent first (one per motor).
   NoteEvent carried_[MOTOR_COUNT];
   uint8_t carriedCount_ = 0, carriedSent_ = 0;
-  uint32_t notesSent_ = 0;  // notes the GT2560 has acknowledged for this song
-  MotorMap motors_;
+  uint32_t notesSent_ = 0;         // notes the GT2560 has acknowledged for this song
   NoteEvent pending_;              // the note in flight (or to resend): its motor is chosen once
   uint8_t pendingSongMotor_ = 0;   // the motor the song file gave it
   bool pendingValid_ = false;
-  uint32_t sentCount() const { return notesSent_; }
-  static const uint16_t MIN_CARRIED_MS = 60;  // shorter rests of a note at the seek point are not played
   bool gtFreeKnown_ = false;       // a PONG or note ack has told us the GT2560's free space
   bool playAcknowledged_ = false;
   bool endAcknowledged_ = false;
@@ -140,12 +144,14 @@ private:
   uint32_t lastLogMs_ = 0;
   uint32_t startedMs_ = 0;
 
+  // The motor test
   bool abortTest_ = false;
   int testMotor_ = 0, testLastMotor_ = 0;
   uint8_t testNote_ = 60;
   uint16_t testMs_ = 1000;
   uint32_t testNextMs_ = 0;
 
+  // How the last song or test ended
   char lastMessage_[40] = "";
   EndReason lastEnd_ = EndReason::NONE;
   uint32_t endCount_ = 0;

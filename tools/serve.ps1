@@ -1,8 +1,21 @@
-# Tiny local web server for testing pages in a browser (no installs needed).
-#   /         -> this project folder
-#   /ref/     -> REFERENCE_SONG_DIR from .env (MIDI files + .stepper files made by the Python converter)
-#   /ref-list -> JSON list of the songs there that have both a .mid and a .stepper (converter_test.html)
-# Usage: powershell -ExecutionPolicy Bypass -File tools\serve.ps1 [-Port 8123]
+<#
+.SYNOPSIS
+  Tiny local web server for trying the player page and the tool pages in a browser.
+
+.DESCRIPTION
+  Serves (no installs needed, nothing is sent to the player):
+    /         -> this project folder; the page's own files (/app.js, ...) from esp8266_player\web
+    /ref/     -> REFERENCE_SONG_DIR from .env (MIDI files + .stepper files made by the Python converter)
+    /ref-list -> JSON list of the songs there that have both a .mid and a .stepper (converter_test.html)
+  Stop it with Ctrl+C.
+
+.PARAMETER Port
+  Local port. Default 8123.
+
+.EXAMPLE
+  powershell -ExecutionPolicy Bypass -File tools\serve.ps1
+  then open http://localhost:8123/tools/converter_test.html
+#>
 param([int]$Port = 8123)
 . "$PSScriptRoot\DotEnv.ps1"
 

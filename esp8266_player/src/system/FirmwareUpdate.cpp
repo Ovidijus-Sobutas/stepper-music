@@ -1,6 +1,7 @@
 // Firmware update over Wi-Fi. See FirmwareUpdate.h.
 #include "FirmwareUpdate.h"
 #include <Updater.h>
+#include "Log.h"
 
 static const uint32_t MIN_FIRMWARE_BYTES = 100 * 1024;  // a real update file is ~600 KB
 static const char NOT_FIRMWARE_MESSAGE[] = "This is not a firmware file for MIMIC's Wi-Fi board. Nothing was changed.";
@@ -30,7 +31,7 @@ bool FirmwareUpdate::begin(size_t expectedBytes, String &error) {
   }
   expectedBytes_ = expectedBytes;
   receiving_ = true;
-  Serial.printf("[UPDATE] receiving %u bytes (room for %u KB)\n", (unsigned)expectedBytes, space / 1024);
+  LOGF("[UPDATE] receiving %u bytes (room for %u KB)\n", (unsigned)expectedBytes, space / 1024);
   return true;
 }
 
@@ -56,16 +57,16 @@ bool FirmwareUpdate::finish(size_t totalBytes, String &error) {
     Update.end(false);
     error = "The update did not arrive completely (" + String(totalBytes / 1024) + " of " +
             String(expectedBytes_ / 1024) + " KB). Nothing was changed.";
-    Serial.printf("[UPDATE] %s\n", error.c_str());
+    LOGF("[UPDATE] %s\n", error.c_str());
     return false;
   }
   if (!Update.end(expectedBytes_ == 0)) {  // with a known size: all of it must be there
     error = updaterError();
-    Serial.printf("[UPDATE] %s\n", error.c_str());
+    LOGF("[UPDATE] %s\n", error.c_str());
     return false;
   }
   installed_ = true;
-  Serial.printf("[UPDATE] %u bytes installed, restarting\n", (unsigned)totalBytes);
+  LOGF("[UPDATE] %u bytes installed, restarting\n", (unsigned)totalBytes);
   return true;
 }
 

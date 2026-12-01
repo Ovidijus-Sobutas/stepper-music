@@ -15,6 +15,19 @@
   put it in .env (MOTOR_AVOID, the defaults of a fresh player) or on the page (Notes each motor
   avoids). Recordings and a CSV land in logs\sweep-<date>\.
 
+.PARAMETER Motors
+  Motor numbers to measure (0..4 = X, Y, Z, E0, E1). Default all five.
+.PARAMETER From
+  Lowest MIDI note. Default 36.
+.PARAMETER To
+  Highest MIDI note. Default 90.
+.PARAMETER NoteMs
+  Length of each test note in ms. Default 700.
+.PARAMETER StepMs
+  Time from one note to the next in ms; at least NoteMs + 600. Default 1500.
+.PARAMETER Ip
+  The player's address (IP or name). Default: PLAYER_HOST from .env, else <PLAYER_NAME>.local.
+
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File tools\motor_sweep.ps1
 .EXAMPLE
@@ -24,15 +37,10 @@ param([int[]]$Motors = @(0, 1, 2, 3, 4), [int]$From = 36, [int]$To = 90, [int]$N
       [int]$StepMs = 1500, [string]$Ip = "")
 $ErrorActionPreference = "Stop"
 . "$PSScriptRoot\DotEnv.ps1"
-$player = if ($Ip) { $Ip } else { Get-PlayerHost (Read-DotEnv) }
+$player = Resolve-PlayerHost $Ip
 $motorNames = 'X', 'Y', 'Z', 'E0', 'E1'
-$outDir = Join-Path $ProjectRoot ("logs\sweep-" + (Get-Date -Format "yyyy-MM-dd-HHmm"))
-New-Item -ItemType Directory -Force $outDir | Out-Null
+$outDir = Get-LogDir ("sweep-" + (Get-Date -Format "yyyy-MM-dd-HHmm"))
 
-Add-Type -Namespace Win32 -Name Mci -MemberDefinition @'
-[System.Runtime.InteropServices.DllImport("winmm.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
-public static extern int mciSendString(string command, System.Text.StringBuilder result, int length, System.IntPtr callback);
-'@
 Add-Type -TypeDefinition @'
 using System;
 public static class SweepSpectrum {
@@ -54,33 +62,27 @@ public static class SweepSpectrum {
   }
 }
 '@
-function Mci([string]$command) {
-  $result = New-Object Text.StringBuilder 256
-  $code = [Win32.Mci]::mciSendString($command, $result, 256, [IntPtr]::Zero)
-  if ($code -ne 0) { throw "MCI error $code on: $command" }
-}
-
 # Records one motor's sweep; returns @{ note = sent ms } for the notes MIMIC accepted.
 function Record-Sweep([int]$motor, [string]$wav) {
   $sent = @{}
-  Mci "open new type waveaudio alias sweeprec"
+  Invoke-Mci "open new type waveaudio alias sweeprec"
   try {
-    Mci "set sweeprec bitspersample 16 channels 1 samplespersec 22050"
-    Mci "record sweeprec"
+    Invoke-Mci "set sweeprec bitspersample 16 channels 1 samplespersec 22050"
+    Invoke-Mci "record sweeprec"
     $clock = [Diagnostics.Stopwatch]::StartNew()
     Start-Sleep -Milliseconds 1000  # the first second stays quiet: the room's own noise
     for ($n = $From; $n -le $To; $n++) {
       $at = $clock.ElapsedMilliseconds
       # curl.exe (a separate program): a web request in this process stopped the recording
-      $code = & curl.exe -s -o NUL -m 4 -X POST -H "X-MIMIC: 1" -w "%{http_code}" "http://$player/api/test?motor=$motor&note=$n&ms=$NoteMs"
+      $code = Invoke-PlayerPost $player "/api/test?motor=$motor&note=$n&ms=$NoteMs" -TimeoutSec 4 -CodeOnly
       if ($code -eq "200") { $sent[$n] = $at }
       $wait = $StepMs - ($clock.ElapsedMilliseconds - $at)
       if ($wait -gt 0) { Start-Sleep -Milliseconds $wait }
     }
     Start-Sleep -Milliseconds 800
-    Mci "stop sweeprec"
-    Mci "save sweeprec `"$wav`""
-  } finally { Mci "close sweeprec" }
+    Invoke-Mci "stop sweeprec"
+    Invoke-Mci "save sweeprec `"$wav`""
+  } finally { Invoke-Mci "close sweeprec" }
   return $sent
 }
 

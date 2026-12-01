@@ -41,6 +41,7 @@ public:
   // Playlists
   struct Playlist { String name; std::vector<String> songs; };
   std::vector<Playlist> playlists() const;  // sorted by name
+  size_t playlistCount() const;             // without reading them (for /api/info)
   bool savePlaylist(const char *name, const std::vector<String> &songs, String &error);
   bool deletePlaylist(const char *name, String &error);
   void renameSongInPlaylists(const char *from, const char *to);

@@ -9,7 +9,7 @@
     - delete the playing song (must fail), stop, rename, rename onto an existing name (must fail)
     - delete the test songs and the demo song "Minuet in G", then "Restore demo songs" (/api/demos)
     - show the storage use
-  The test files are copied into %TEMP%\musicplayer-test and deleted at the end.
+  The test files are copied into %TEMP%\mimic-test and deleted at the end.
   Uploads use curl.exe (part of Windows 10/11) because it does multipart uploads easily.
 
   Needs no USB connection, only the player on the same network as this PC.
@@ -22,19 +22,18 @@
   Default: the demo songs in songs\demos.
 
 .EXAMPLE
-  .\tools\test_songs.ps1 -Ip 192.168.1.50
+  .\tools\test_songs.ps1 -Ip mimic.local
 #>
 param(
   [string]$Ip = "",
   [string]$SongDir = ""
 )
 . "$PSScriptRoot\DotEnv.ps1"
-$localSettings = Read-DotEnv
-if (-not $Ip) { $Ip = Get-PlayerHost $localSettings }
+$player = Resolve-PlayerHost $Ip
 if (-not $SongDir) { $SongDir = Join-Path $ProjectRoot "songs\demos" }
 
-$baseUrl = "http://$Ip"
-$tempDir = Join-Path $env:TEMP "musicplayer-test"
+$baseUrl = "http://$player"
+$tempDir = Join-Path $env:TEMP "mimic-test"
 New-Item -ItemType Directory -Force $tempDir | Out-Null
 Copy-Item (Join-Path $SongDir "Mountain King.stepper") "$tempDir\Test Song.stepper" -Force        # 11 KB
 Copy-Item (Join-Path $SongDir "Eine kleine Nachtmusik.stepper") "$tempDir\Big One.stepper" -Force  # 43 KB
@@ -47,14 +46,12 @@ function Get-SongList {
 }
 
 # POSTs to an API path; returns "<body>|<HTTP code>".
-function Invoke-Post($path) {
-  return & curl.exe -s -H "X-MIMIC: 1" -o - -w "|%{http_code}" -X POST "$baseUrl$path"
-}
+function Invoke-Post($path) { return Invoke-PlayerPost $player $path }
 
 # Uploads a file under a song name; returns "<body>|<HTTP code> in <ms> ms".
 function Send-Song($file, $songName) {
   $timer = [Diagnostics.Stopwatch]::StartNew()
-  $answer = & curl.exe -s -H "X-MIMIC: 1" -o - -w "|%{http_code}" -F "file=@$file" "$baseUrl/api/upload?name=$([uri]::EscapeDataString($songName))"
+  $answer = Invoke-PlayerPost $player "/api/upload?name=$([uri]::EscapeDataString($songName))" -FormFile $file
   return "$answer in $($timer.ElapsedMilliseconds) ms"
 }
 

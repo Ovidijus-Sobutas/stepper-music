@@ -1,5 +1,7 @@
+// Notes each motor avoids and the motor choice per note. See MotorMap.h.
 #include "MotorMap.h"
 #include <LittleFS.h>
+#include "../system/Log.h"
 
 static const char MOTORS_FILE[] = "/config/motors.txt";
 
@@ -139,13 +141,13 @@ void MotorMap::begin() {
       parseLess(DEFAULT_MOTOR_LESS, lessMask_, error);  // saved by 0.17.0, before this setting existed
     }
     if (parseInto(text, avoid_, error)) {
-      Serial.printf("[MOTORS] avoid lists loaded%s\n", enabled_ ? "" : " (off)");
+      LOGF("[MOTORS] avoid lists loaded%s\n", enabled_ ? "" : " (off)");
       return;
     }
-    Serial.printf("[MOTORS] %s: %s, using the defaults\n", MOTORS_FILE, error.c_str());
+    LOGF("[MOTORS] %s: %s, using the defaults\n", MOTORS_FILE, error.c_str());
   }
   enabled_ = true;
-  if (!parseInto(DEFAULT_MOTOR_AVOID, avoid_, error)) Serial.printf("[MOTORS] defaults: %s\n", error.c_str());
+  if (!parseInto(DEFAULT_MOTOR_AVOID, avoid_, error)) LOGF("[MOTORS] defaults: %s\n", error.c_str());
   parseLess(DEFAULT_MOTOR_LESS, lessMask_, error);
 }
 

@@ -64,7 +64,7 @@ static const char *const MOTOR_NAMES[MOTOR_COUNT] = {"X", "Y", "Z", "E0", "E1"};
 #define DEFAULT_MAX_FULL_STEPS 1500     // push mode: stall guard, full steps per second (0 = off)
 #define DEFAULT_RELEASE_MS 400          // a silent motor's driver is switched off after this long
 #define DEFAULT_START_RAMP_MS 40        // start ramp from standstill: ms to reach 1000 Hz (0 = off; GT2560 0.8.0+)
-#define DEFAULT_MICROSTEPS 16          // driver STEP_SIZE jumpers (all three fitted = 1/16)
+#define DEFAULT_MICROSTEPS 16           // driver STEP_SIZE jumpers (all three fitted = 1/16)
 
 // ---------------------------------------------------------------- note streaming (Player)
 #define GT_MIN_FREE_SLOTS 2             // stop sending notes when the GT2560 buffer has only this many free slots

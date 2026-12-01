@@ -4,8 +4,9 @@
 // with the same seq. No reply within REQUEST_TIMEOUT_MS -> the same frame is sent again (the
 // GT2560 recognises the repeat and answers from its cache), up to LINK_TRIES times. This
 // half-duplex rule also suits SoftwareSerial, which cannot receive while it transmits.
-// The Player and the console are the only senders; when the link is idle a PING heartbeat keeps
-// the GT2560's link timeout away and refreshes its state, free buffer space and song clock.
+// Requests come from the Player (notes, controls, sound settings), the Light and the console;
+// when the link is idle a PING heartbeat keeps the GT2560's link timeout away and refreshes its
+// state, free buffer space, song clock and temperatures.
 #pragma once
 #include <Arduino.h>
 #include <SoftwareSerial.h>

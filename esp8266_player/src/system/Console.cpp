@@ -1,6 +1,8 @@
+// USB test console. See Console.h.
 #include "Console.h"
 #include <LittleFS.h>
 #include "../config.h"
+#include "Log.h"
 
 static const uint32_t RESTART_DELAY_MS = 500;  // lets the STOP to the GT2560 go out first
 
@@ -38,7 +40,7 @@ void Console::readLine() {
 void Console::printHelp() {
   Serial.println(F("Music:"));
   Serial.println(F("  songs             list the songs"));
-  Serial.println(F("  play <song>       play a song, e.g. play Fur Elise"));
+  Serial.println(F("  play <song>       play a song by its name"));
   Serial.println(F("  pause | resume | stop | next | prev"));
   Serial.println(F("  all | shuffle     play all songs, in order / shuffled"));
   Serial.println(F("  list <name> [shuffle]   play a playlist"));
@@ -70,7 +72,7 @@ void Console::printHelp() {
   Serial.println(F("  wifi forget       erase all saved networks, open the setup hotspot"));
   Serial.println(F("                    (same as holding FLASH for 10 s)"));
   Serial.println(F("System:"));
-  Serial.println(F("  light on|off         guitar light on the GT2560 FAN output (saved)"));
+  Serial.println(F("  light on|off      guitar light on the GT2560 FAN output (saved)"));
   Serial.println(F("  restart           restart the ESP8266"));
   Serial.println(F("  factory reset     erase songs, playlists, networks, settings; restart"));
   Serial.println(F("Link:"));
@@ -83,7 +85,7 @@ void Console::printHelp() {
 
 // "command [argument...]": the argument is everything after the first space.
 void Console::run(char *line) {
-  Serial.printf("> %s\n", line);
+  LOGF("> %s\n", line);
   char *arg = strchr(line, ' ');
   if (arg) *arg++ = 0;
 
@@ -125,7 +127,7 @@ bool Console::runSystemCommand(const char *command, char *arg) {
   } else if (!strcmp(command, "light")) {  // light on | off
     if (arg && !strcmp(arg, "on")) light_.setOn(true);
     else if (arg && !strcmp(arg, "off")) light_.setOn(false);
-    else Serial.printf("[LIGHT] %s (light on | off)\n", light_.on() ? "on" : "off");
+    else LOGF("[LIGHT] %s (light on | off)\n", light_.on() ? "on" : "off");
   } else if (!strcmp(command, "restart")) {
     queue_.stop();
     restartAtMs_ = millis() + RESTART_DELAY_MS;
@@ -202,9 +204,9 @@ void Console::runWifiCommand(const char *arg) {
   } else if (arg && !strncmp(arg, "remove ", 7)) {
     if (!wifi_.removeNetwork(arg + 7)) Serial.println(F("no such saved network"));
   } else {
-    Serial.printf("[WIFI] %s  network='%s'  ip=%s  signal=%d dBm  hotspot=%s\n", wifi_.stateName(), wifi_.ssid(),
-                  wifi_.ip().c_str(), wifi_.rssi(), wifi_.apActive() ? wifi_.apName() : "off");
+    LOGF("[WIFI] %s  network='%s'  ip=%s  signal=%d dBm  hotspot=%s\n", wifi_.stateName(), wifi_.ssid(),
+         wifi_.ip().c_str(), wifi_.rssi(), wifi_.apActive() ? wifi_.apName() : "off");
     for (uint8_t i = 0; i < wifi_.networkCount(); i++)
-      Serial.printf("[WIFI] saved %u: %s\n", i + 1, wifi_.networkName(i));
+      LOGF("[WIFI] saved %u: %s\n", i + 1, wifi_.networkName(i));
   }
 }

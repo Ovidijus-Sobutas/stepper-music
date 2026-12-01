@@ -17,6 +17,13 @@
   const DEFAULT_TEMPO_US = 500000;                       // microseconds per beat = 120 BPM
   const MIN_NOTE_MS = 10;                                // shorter notes are lengthened to this
 
+  // Clean-up thresholds (see "clean-ups" below; they only apply when an option turns them on).
+  // Kept here and not in settings.js: this file also runs on its own (tools/converter_test.html).
+  const TRIM_MIN_SILENCE_MS = 300;      // trimStart: a shorter lead-in is left as it is
+  const UNISON_WINDOW_MS = 5;           // dropUnisons: "the same moment" = starts this close
+  const DOUBLING_WINDOW_MS = 30;        // dropDoublings: notes starting this close count as together
+  const DEFAULT_DOUBLING_MIN_MS = 300;  // dropDoublings: "held" = at least this long (doublingMinMs)
+
   // ======================================================================= MIDI file reading (as mido)
 
   // Reads big-endian numbers and MIDI variable-length numbers from a byte array.
@@ -372,9 +379,9 @@
   // merged into one, notes folded together played twice, and some songs started with seconds of
   // silence.
 
-  // Starts the song with its first note (a silent lead-in of more than 300 ms is cut).
+  // Starts the song with its first note (a silent lead-in longer than TRIM_MIN_SILENCE_MS is cut).
   function trimLeadingSilence(notes, stats) {
-    if (!notes.length || notes[0][0] <= 300) return notes;
+    if (!notes.length || notes[0][0] <= TRIM_MIN_SILENCE_MS) return notes;
     const shift = notes[0][0];
     stats.trimmedStartMs = Math.round(shift);
     return notes.map(([time, note, duration, channel]) => [time - shift, note, duration, channel]);
@@ -385,7 +392,7 @@
   function dropUnisons(notes, stats) {
     const kept = [];
     for (const n of notes) {
-      const twin = kept.find(k => k[1] === n[1] && Math.abs(k[0] - n[0]) <= 5);
+      const twin = kept.find(k => k[1] === n[1] && Math.abs(k[0] - n[0]) <= UNISON_WINDOW_MS);
       if (twin) {
         twin[2] = Math.max(twin[2], n[2]);
         stats.unisons++;
@@ -398,19 +405,19 @@
 
   // Doublings: the same note name sounding twice at once, in unison or octaves apart (e.g. a
   // melody doubled an octave lower). Two motors on the same or octave-related pitch add up their
-  // shaking and made the guitar vibrate (owner, 2026-11-29: "when 1 plays, it is ok always").
+  // shaking and made the guitar vibrate (listening tests, 2026-11-29: one motor alone was fine).
   // Notes that start together and are both held (at least minHeldMs): only the highest of the
   // same note name is kept; short notes are left alone. A note that starts while exactly the same
   // pitch is still held elsewhere: the held note ends there (the new one is heard).
   // (A first version also dropped short octave pairs and cut held notes on octaves: it chopped
-  // too much, owner 2026-11-29.)
+  // too much.)
   function dropDoublings(notes, stats, minHeldMs) {
     const kept = [];
     let playing = [];
     for (let i = 0; i < notes.length;) {
       const time = notes[i][0];
       const group = [];
-      while (i < notes.length && notes[i][0] - time <= 30) group.push(notes[i++].slice());
+      while (i < notes.length && notes[i][0] - time <= DOUBLING_WINDOW_MS) group.push(notes[i++].slice());
       playing = playing.filter(n => n[0] + n[2] > time);
       group.sort((a, b) => b[1] - a[1]);  // highest first: it wins its note name
       const names = new Set();
@@ -421,9 +428,9 @@
           continue;
         }
         if (held) names.add(n[1] % 12);
-        for (const held of playing) {
-          if (held[1] !== n[1]) continue;
-          held[2] = Math.max(MIN_NOTE_MS, n[0] - held[0]);
+        for (const other of playing) {  // the same pitch still sounding: it ends here
+          if (other[1] !== n[1]) continue;
+          other[2] = Math.max(MIN_NOTE_MS, n[0] - other[0]);
           stats.doublingsCut++;
         }
         kept.push(n);
@@ -496,6 +503,7 @@
   //   trimStart: cut a silent lead-in
   //   dropUnisons: play the same pitch at the same moment once
   //   dropDoublings: never the same note name twice at once (unisons and octaves)
+  //   doublingMinMs: with dropDoublings, only notes at least this long count (default 300; 0 = all)
   //   maxVoices: at most this many notes at once (keeps melody and bass; 0 = no limit)
   //   repeatGapMs: gap before a repeated note on the same motor (0 = none)
   // Returns { events: [[timeMs, motor, note, durationMs]], stats: { stolen, maxAtOnce, ... } }.
@@ -508,7 +516,7 @@
     let notes = collectNotes(midi, options);
     if (options.trimStart) notes = trimLeadingSilence(notes, stats);
     if (options.dropUnisons) notes = dropUnisons(notes, stats);
-    if (options.dropDoublings) notes = dropDoublings(notes, stats, options.doublingMinMs != null ? options.doublingMinMs : 300);
+    if (options.dropDoublings) notes = dropDoublings(notes, stats, options.doublingMinMs != null ? options.doublingMinMs : DEFAULT_DOUBLING_MIN_MS);
     if (options.maxVoices > 0) notes = limitVoices(notes, options.maxVoices, stats);
     let events;
     if (options.mode === 'pitch') {

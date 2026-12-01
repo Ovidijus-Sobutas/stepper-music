@@ -1,6 +1,8 @@
+// Sound styles and their sync to the GT2560. See Sound.h.
 #include "Sound.h"
 #include <LittleFS.h>
 #include "../config.h"
+#include "../system/Log.h"
 
 static const char SOUND_FILE[] = "/config/sound.txt";
 
@@ -12,7 +14,7 @@ static const char SOUND_FILE[] = "/config/sound.txt";
 // Only continuous-rotation styles with groups of 1-4: bursts (push, classic) and groups of 8/16
 // move the rotor in jerks and sounded like grinding gears (user test 2026-10-02). In continuous
 // rotation the speed is tied to the pitch, so "fast" means one octave higher.
-// The first style is the default.
+// DEFAULT_STYLE (Balanced) is the style of a new or factory-reset player.
 static const SoundStyle STYLES[] = {
     {"smooth", "Smooth", "Continuous rotation, one microstep at a time. Smoothest and quietest.", EVEN_STYLE(1, 0)},
     {"soft", "Soft", "Microsteps in pairs: still smooth, a little more body.", EVEN_STYLE(2, 0)},
@@ -24,6 +26,7 @@ static const SoundStyle STYLES[] = {
     {"deep", "Deep", "Balanced, one octave lower.", EVEN_STYLE(4, -1)},
 };
 static const size_t STYLE_COUNT = sizeof(STYLES) / sizeof(STYLES[0]);
+static const size_t DEFAULT_STYLE = 2;  // "balanced"
 
 // Index = bit in unsentMask_ and the order they are sent in: "mode" first so the rest applies to
 // the right mode. "accel" and "micro" come last: device settings, not part of a style.
@@ -60,14 +63,14 @@ const char *Sound::styleName() const {
 }
 
 void Sound::begin() {
-  settings_ = STYLES[0].settings;
+  settings_ = STYLES[DEFAULT_STYLE].settings;
   load();
   // A saved style that no longer exists (removed in an update) falls back to the default.
   bool known = !strcmp(styleId_, "custom");
   for (const SoundStyle &style : STYLES) known |= !strcmp(style.id, styleId_);
-  if (!known) applyStyle(STYLES[0].id);
+  if (!known) applyStyle(STYLES[DEFAULT_STYLE].id);
   unsentMask_ = ALL_SETTINGS;
-  Serial.printf("[SOUND] style: %s\n", styleName());
+  LOGF("[SOUND] style: %s\n", styleName());
 }
 
 bool Sound::applyStyle(const char *id) {
@@ -83,7 +86,7 @@ bool Sound::applyStyle(const char *id) {
     strlcpy(styleId_, style.id, sizeof(styleId_));
     markChanged(before);
     save();
-    Serial.printf("[SOUND] style: %s\n", style.name);
+    LOGF("[SOUND] style: %s\n", style.name);
     return true;
   }
   return false;

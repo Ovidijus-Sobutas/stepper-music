@@ -4,6 +4,7 @@
 #include "../config.h"
 
 static const uint8_t PINS[THERMISTOR_COUNT] = {THERMISTOR_T0_PIN, THERMISTOR_T1_PIN, THERMISTOR_BED_PIN};
+static const uint8_t SAMPLES_PER_READING = 4;  // averaged ADC samples per reading
 static int16_t tenths[THERMISTOR_COUNT] = {NO_TEMPERATURE, NO_TEMPERATURE, NO_TEMPERATURE};
 
 // ADC (0..1023) -> 0.1 °C with the Beta formula. Near the ends of the range the input is open
@@ -19,14 +20,14 @@ static int16_t toTenths(uint16_t adc) {
 // One input per call, spaced out: an analogRead takes ~0.1 ms and the step timing runs on
 // interrupts, so this never disturbs the music. Each reading averages a few samples.
 void thermistorsUpdate() {
-  static uint32_t lastMs = 0;
-  static uint8_t next = 0;
-  if (millis() - lastMs < THERMISTOR_READ_EVERY_MS) return;
-  lastMs = millis();
+  static uint32_t lastReadMs = 0;
+  static uint8_t nextInput = 0;
+  if (millis() - lastReadMs < THERMISTOR_READ_EVERY_MS) return;
+  lastReadMs = millis();
   uint16_t sum = 0;
-  for (uint8_t i = 0; i < 4; i++) sum += analogRead(PINS[next]);
-  tenths[next] = toTenths(sum / 4);
-  next = (next + 1) % THERMISTOR_COUNT;
+  for (uint8_t i = 0; i < SAMPLES_PER_READING; i++) sum += analogRead(PINS[nextInput]);
+  tenths[nextInput] = toTenths(sum / SAMPLES_PER_READING);
+  nextInput = (nextInput + 1) % THERMISTOR_COUNT;
 }
 
 int16_t thermistorTenths(uint8_t index) {

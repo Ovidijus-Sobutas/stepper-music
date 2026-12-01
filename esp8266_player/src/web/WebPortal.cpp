@@ -1,9 +1,11 @@
+// Web server: page files, Wi-Fi setup and the API. See WebPortal.h.
 #include "WebPortal.h"
 #include <ESP8266WiFi.h>
 #include <ESPAsyncTCP.h>
 #include <ESPAsyncWebServer.h>
 #include <LittleFS.h>
 #include "../config.h"
+#include "../system/Log.h"
 #include "WebAssets.h"
 
 static AsyncWebServer server(80);
@@ -107,7 +109,7 @@ void WebPortal::begin() {
   // while the body arrives.
   server.addMiddleware([this](AsyncWebServerRequest *r, ArMiddlewareNext next) {
     if (!isTrusted(r)) {
-      Serial.printf("[WEB] refused %s %s (host %s)\n", r->methodToString(), r->url().c_str(), r->host().c_str());
+      LOGF("[WEB] refused %s %s (host %s)\n", r->methodToString(), r->url().c_str(), r->host().c_str());
       r->send(403, "text/plain", REFUSED_MESSAGE);
       return;
     }
@@ -289,7 +291,8 @@ void WebPortal::registerQueueRoutes() {
   });
 }
 
-// Notes each motor avoids (MotorMap). GET: {"enabled":true,"motors":[{"name":"X","avoid":"41,44-45"},..]}
+// Notes each motor avoids (MotorMap).
+// GET: {"enabled":true,"motors":[{"name":"X","avoid":"41,44-45","less":false},..]}
 // POST /api/motors?enabled=0|1&X=41,44-45&Y=...&less=Y,Z (each optional; "defaults=1" restores the defaults)
 // POST /api/motors-mark?motor=X&note=64&avoid=0|1 (the note tester's button)
 void WebPortal::registerMotorRoutes() {
@@ -383,7 +386,7 @@ void WebPortal::registerSongRoutes() {
       reply(r, false, "Already restoring");
       return;
     }
-    // Writing ~120 KB takes a moment, so it happens in the main loop and the answer goes out now.
+    // Writing the built-in songs takes seconds, so it happens in the main loop and the answer goes out now.
     // (The async server answers 501 by itself if a handler returns without replying.)
     restoreDemosPending_ = true;
     reply(r, true, "Restoring the built-in songs…");
@@ -435,7 +438,7 @@ void WebPortal::restoreDemosIfRequested() {
   if (!restoreDemosPending_) return;
   restoreDemosPending_ = false;
   int restored = library_.installDemos(true);
-  Serial.printf("[WEB] %d demo songs restored\n", restored);
+  LOGF("[WEB] %d demo songs restored\n", restored);
 }
 
 // ---------------------------------------------------------------- GET handlers (JSON)
@@ -554,7 +557,7 @@ void WebPortal::handleInfo(AsyncWebServerRequest *request) {
   j += ",\"gtver\":\"" + String(gt_.gtVersion()) + "\",\"up\":" + String(millis() / 1000);
   j += ",\"heap\":" + String(ESP.getFreeHeap()) + ",\"block\":" + String(ESP.getMaxFreeBlockSize());
   j += ",\"used\":" + String(library_.usedBytes()) + ",\"total\":" + String(library_.totalBytes());
-  j += ",\"songs\":" + String(library_.count()) + ",\"playlists\":" + String(queue_.playlists().size());
+  j += ",\"songs\":" + String(library_.count()) + ",\"playlists\":" + String(queue_.playlistCount());
   // resetInfo: details of the last restart (exception cause and address after a crash)
   j += ",\"reset\":\"" + jsonEscape(ESP.getResetReason()) + "\",\"resetInfo\":\"" + jsonEscape(ESP.getResetInfo());
   j += "\",\"ap\":\"" + String(wifi_.apName());
@@ -643,20 +646,21 @@ void WebPortal::handleUpdateChunk(AsyncWebServerRequest *request, const String &
     updateOwner_ = request;
     updateOk_ = false;
     updateError_ = "";
-    if (player_.playingSong() || player_.testing()) {
-      updateError_ = "Stop the music first.";
-      return;
-    }
+    // Registered first: an upload that is refused below and then dropped must not keep the lock.
     request->onDisconnect([this, request] {
       if (updateOwner_ == request) {
         update_.abort();
         updateOwner_ = nullptr;
       }
     });
+    if (player_.playingSong() || player_.testing()) {
+      updateError_ = "Stop the music first.";
+      return;
+    }
     // ?size= the file size in bytes (the page and tools send it): only a complete upload installs
     size_t expected = request->hasParam("size") ? (size_t)request->getParam("size")->value().toInt() : 0;
     if (!update_.begin(expected, updateError_)) return;
-    Serial.printf("[UPDATE] file %s\n", fileName.c_str());
+    LOGF("[UPDATE] file %s\n", fileName.c_str());
   }
   if (request != updateOwner_ || updateError_.length()) return;
   if (length && !update_.write(data, length, updateError_)) return;

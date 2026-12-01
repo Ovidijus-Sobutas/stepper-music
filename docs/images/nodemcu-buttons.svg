@@ -44,7 +44,7 @@
 
   <rect x="330" y="255" width="410" height="70" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
   <text x="348" y="282" font-weight="700" font-size="16" fill="#1e40af">RST (blue ring): press once</text>
-  <text x="348" y="306" fill="#18181b">Restarts the ESP. Nothing is erased.</text>
+  <text x="348" y="306" fill="#18181b">Restarts MIMIC. Nothing is erased.</text>
 
   <!-- OLED countdown -->
   <rect x="330" y="40" width="250" height="140" rx="8" fill="#18181b"/>

@@ -1,14 +1,13 @@
 // "Convert MIDI" card: choose instruments and settings for one .mid file, preview it as a
 // piano roll, listen to it in the browser, then hand it to the upload code in app.js.
 // The conversion itself is StepperConverter (converter.js). Entry point: openConverter(file).
+// Loaded after app.js (see index.html) and uses its helpers byId, makeElement, noteName and
+// formatTime.
 (function () {
   'use strict';
 
-  const byId = id => document.getElementById(id);
-
   // Tunable values are in settings.js (SETTINGS.convert, SETTINGS.choices).
   const MOTOR_COLORS = SETTINGS.convert.motorColors;
-  const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
   const LISTEN_VOLUME = SETTINGS.convert.listenVolume;
   const LISTEN_SCHEDULE_AHEAD_S = SETTINGS.convert.listenScheduleAheadS;
   const LISTEN_SCHEDULE_EVERY_MS = SETTINGS.convert.listenScheduleEveryMs;
@@ -16,16 +15,6 @@
   let openFile = null;    // { midi, parts, resolve } while the card is open
   let conversion = null;  // latest StepperConverter.convert() result for the current settings
   let listening = null;   // { audioContext, timer } while Listen plays
-
-  // MIDI note number -> name, e.g. 60 -> "C4"
-  function noteName(note) {
-    return NOTE_NAMES[note % 12] + (Math.floor(note / 12) - 1);
-  }
-
-  function formatTime(ms) {
-    const seconds = Math.floor(ms / 1000);
-    return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
-  }
 
   // The card's settings as StepperConverter.convert() options.
   function readOptions() {
@@ -60,22 +49,30 @@
     const box = byId('convertParts');
     box.textContent = '';
     for (const part of openFile.parts) {
-      const row = document.createElement('label');
-      row.className = 'convert-part';
-      const checkbox = document.createElement('input');
+      const row = makeElement('label', 'convert-part');
+      const checkbox = makeElement('input');
       checkbox.type = 'checkbox';
       checkbox.value = part.key;
       checkbox.checked = !part.drums;
       checkbox.onchange = updatePreview;
-      const name = document.createElement('span');
-      name.textContent = partLabel(part, openFile.parts);
-      const details = document.createElement('span');
-      details.className = 'muted';
-      details.textContent = `ch ${part.channel + 1} · ${part.notes} notes · ${noteName(part.low)}–${noteName(part.high)}`
-        + (part.drums ? ' · drums (not pitched)' : '');
+      const name = makeElement('span', '', partLabel(part, openFile.parts));
+      const details = makeElement('span', 'muted',
+        `ch ${part.channel + 1} · ${part.notes} notes · ${noteName(part.low)}–${noteName(part.high)}`
+        + (part.drums ? ' · drums (not pitched)' : ''));
       row.append(checkbox, name, details);
       box.appendChild(row);
     }
+  }
+
+  // "905 notes · 2:10 · up to 4 at once · fits the 5 motors · per motor: 236 / 217 / ..."
+  function describeConversion(summary, stats) {
+    const parts = [summary.notes + ' notes', formatTime(summary.lengthMs), 'up to ' + (stats.maxAtOnce || 1) + ' at once'];
+    parts.push(stats.stolen ? stats.stolen + ' notes cut short (more than 5 at once)' : 'fits the 5 motors');
+    if (stats.voicesDropped) parts.push(stats.voicesDropped + ' extra voices left out');
+    if (stats.doublingsDropped) parts.push(stats.doublingsDropped + ' doubled notes skipped');
+    if (stats.trimmedStartMs) parts.push((stats.trimmedStartMs / 1000).toFixed(1) + ' s silent start cut');
+    parts.push('per motor: ' + summary.perMotor.join(' / '));
+    return parts.join(' · ');
   }
 
   // Converts again with the current settings and refreshes the summary and piano roll.
@@ -83,16 +80,8 @@
     stopListening();
     conversion = StepperConverter.convert(openFile.midi, readOptions());
     const summary = StepperConverter.summarize(conversion);
-    const stats = conversion.stats;
     const hasNotes = conversion.events.length > 0;
-    byId('convertSummary').textContent = hasNotes
-      ? `${summary.notes} notes · ${formatTime(summary.lengthMs)} · up to ${stats.maxAtOnce || 1} at once`
-        + (stats.stolen ? ` · ${stats.stolen} notes cut short (more than 5 at once)` : ' · fits the 5 motors')
-        + (stats.voicesDropped ? ` · ${stats.voicesDropped} extra voices left out` : '')
-      + (stats.doublingsDropped ? ` · ${stats.doublingsDropped} doubled notes skipped` : '')
-        + (stats.trimmedStartMs ? ` · ${(stats.trimmedStartMs / 1000).toFixed(1)} s silent start cut` : '')
-        + ` · per motor: ${summary.perMotor.join(' / ')}`
-      : 'No notes selected.';
+    byId('convertSummary').textContent = hasNotes ? describeConversion(summary, conversion.stats) : 'No notes selected.';
     byId('convertAddButton').disabled = !hasNotes;
     byId('convertListenButton').disabled = !hasNotes;
     drawPianoRoll();
@@ -204,8 +193,9 @@
         return;
       }
       openFile = { midi, parts, resolve };
-      // Song names on the player: up to 23 characters, letters, digits, space and _()-
-      byId('convertSongName').value = file.name.replace(/\.[^.]*$/, '').replace(/[^A-Za-z0-9 _()-]/g, '_').slice(0, 23);
+      // Song names on the player: letters, digits, space and _()-, up to SETTINGS.songs.maxNameLength
+      byId('convertSongName').value = file.name.replace(/\.[^.]*$/, '').replace(/[^A-Za-z0-9 _()-]/g, '_')
+        .slice(0, SETTINGS.songs.maxNameLength);
       byId('convertFileName').textContent = file.name;
       renderParts();
       byId('convertPanel').hidden = false;
@@ -215,6 +205,7 @@
   };
 
   // This script is loaded at the end of <body>, so the card's elements already exist.
+  byId('convertSongName').maxLength = SETTINGS.songs.maxNameLength;
   ['convertMotorMode', 'convertSpeed', 'convertTranspose', 'convertRange', 'convertVoices', 'convertDoubles'].forEach(id => {
     byId(id).onchange = updatePreview;
   });

@@ -1,6 +1,7 @@
 // The guitar light. See Light.h.
 #include "Light.h"
 #include <LittleFS.h>
+#include "Log.h"
 
 static const char LIGHT_FILE[] = "/config/light.txt";
 
@@ -14,7 +15,7 @@ void Light::begin() {
     }
     file.close();
   }
-  Serial.printf("[LIGHT] %s\n", on_ ? "on" : "off");
+  LOGF("[LIGHT] %s\n", on_ ? "on" : "off");
 }
 
 void Light::save() {
@@ -29,7 +30,7 @@ void Light::setOn(bool on) {
   on_ = on;
   save();
   unsent_ = true;
-  Serial.printf("[LIGHT] %s\n", on_ ? "on" : "off");
+  LOGF("[LIGHT] %s\n", on_ ? "on" : "off");
 }
 
 // One LIGHT frame when something is unsent. The link carries one request at a time: if it is

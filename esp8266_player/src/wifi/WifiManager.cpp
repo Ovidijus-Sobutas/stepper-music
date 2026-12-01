@@ -1,9 +1,11 @@
+// Wi-Fi credentials, connection and the setup hotspot. See WifiManager.h.
 #include "WifiManager.h"
 #include <ESP8266WiFi.h>
 #include <ESP8266mDNS.h>
 #include <DNSServer.h>
 #include <LittleFS.h>
 #include "../config.h"
+#include "../system/Log.h"
 
 static DNSServer dnsServer;  // answers every name with 192.168.4.1 so phones open the setup page
 static const IPAddress AP_IP(192, 168, 4, 1);
@@ -24,8 +26,8 @@ void WifiManager::begin() {
 
   if (!LittleFS.begin()) Serial.println(F("[WIFI] file system not available"));
   if (load()) {
-    Serial.printf("[WIFI] %u saved network(s):", networkCount_);
-    for (uint8_t i = 0; i < networkCount_; i++) Serial.printf(" '%s'", networks_[i].ssid);
+    LOGF("[WIFI] %u saved network(s):", networkCount_);
+    for (uint8_t i = 0; i < networkCount_; i++) LOGF(" '%s'", networks_[i].ssid);
     Serial.println();
     connectBest();
   } else {
@@ -83,7 +85,7 @@ bool WifiManager::saveCredentials(const char *ssid, const char *password) {
   strlcpy(networks_[0].ssid, ssid, sizeof(networks_[0].ssid));
   strlcpy(networks_[0].password, password, sizeof(networks_[0].password));
   if (!store()) return false;
-  Serial.printf("[WIFI] saved network %s (%u saved), connecting\n", ssid, networkCount_);
+  LOGF("[WIFI] saved network %s (%u saved), connecting\n", ssid, networkCount_);
   failedAttempts_ = 0;
   connectTo(0);
   return true;
@@ -99,7 +101,7 @@ bool WifiManager::removeNetwork(const char *ssid) {
   for (uint8_t i = found; i + 1 < networkCount_; i++) networks_[i] = networks_[i + 1];
   networkCount_--;
   store();
-  Serial.printf("[WIFI] removed network %s (%u left)\n", ssid, networkCount_);
+  LOGF("[WIFI] removed network %s (%u left)\n", ssid, networkCount_);
   if (found == currentNetwork_) {  // it was in use: switch to another one
     WiFi.disconnect();
     failedAttempts_ = 0;
@@ -135,7 +137,7 @@ void WifiManager::connectTo(int8_t index) {
   WiFi.begin(networks_[index].ssid, networks_[index].password);
   state_ = WifiState::CONNECTING;
   stateSinceMs_ = millis();
-  Serial.printf("[WIFI] connecting to %s\n", networks_[index].ssid);
+  LOGF("[WIFI] connecting to %s\n", networks_[index].ssid);
 }
 
 void WifiManager::connectBest() {
@@ -177,8 +179,8 @@ void WifiManager::pickFromScan(int found) {
   }
   if (found > 0) WiFi.scanDelete();
   if (candidateCount) {
-    Serial.printf("[WIFI] %u saved network(s) in range, best %s (%d dBm)\n", candidateCount,
-                  networks_[candidates[0]].ssid, candidateRssi[0]);
+    LOGF("[WIFI] %u saved network(s) in range, best %s (%d dBm)\n", candidateCount,
+         networks_[candidates[0]].ssid, candidateRssi[0]);
     connectTo(candidates[failedAttempts_ % candidateCount]);
   } else {
     Serial.println(F("[WIFI] no saved network in range, trying them in turn"));
@@ -196,7 +198,7 @@ void WifiManager::startAp() {
   dnsServer.start(53, "*", AP_IP);
   apActive_ = true;
   apStopAtMs_ = 0;
-  Serial.printf("[WIFI] setup hotspot '%s' (password %s), page at http://192.168.4.1\n", apName_, WIFI_AP_PASSWORD);
+  LOGF("[WIFI] setup hotspot '%s' (password %s), page at http://192.168.4.1\n", apName_, WIFI_AP_PASSWORD);
 }
 
 void WifiManager::stopAp() {
@@ -263,7 +265,7 @@ void WifiManager::pollConnecting(uint32_t now, bool connected) {
   uint32_t limit = state_ == WifiState::CONNECTING ? WIFI_CONNECT_TIMEOUT_MS : WIFI_LOST_TIMEOUT_MS;
   if (now - stateSinceMs_ <= limit) return;
   if (!apActive_) {
-    Serial.printf("[WIFI] cannot reach %s, opening the setup hotspot too (still retrying)\n", ssid());
+    LOGF("[WIFI] cannot reach %s, opening the setup hotspot too (still retrying)\n", ssid());
     startAp();
   }
   if (networkCount_ > 1) {  // try the next saved network
@@ -277,8 +279,8 @@ void WifiManager::onConnected(uint32_t now) {
   state_ = WifiState::CONNECTED;
   stateSinceMs_ = now;
   failedAttempts_ = 0;
-  Serial.printf("[WIFI] connected to %s, IP %s, signal %d dBm\n", ssid(), WiFi.localIP().toString().c_str(),
-                WiFi.RSSI());
+  LOGF("[WIFI] connected to %s, IP %s, signal %d dBm\n", ssid(), WiFi.localIP().toString().c_str(),
+       WiFi.RSSI());
   if (!mdnsStarted_ && MDNS.begin(MDNS_NAME)) {
     MDNS.addService("http", "tcp", 80);
     mdnsStarted_ = true;

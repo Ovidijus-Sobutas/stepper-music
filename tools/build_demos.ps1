@@ -1,10 +1,10 @@
 <#
 .SYNOPSIS
-  Builds the built-in songs into the ESP8266 firmware (PROGMEM arrays):
-  - songs\demos\*.stepper            -> esp8266_player\src\music\EmbeddedSongs.cpp (in git)
-  - songs\private\built-in\*.stepper -> esp8266_player\src\music\PrivateSongs.cpp (git-ignored)
+  Builds the built-in songs and playlists into the ESP8266 firmware (PROGMEM arrays).
 
 .DESCRIPTION
+    songs\demos\*.stepper            -> esp8266_player\src\music\EmbeddedSongs.cpp (in git)
+    songs\private\built-in\*.stepper -> esp8266_player\src\music\PrivateSongs.cpp (git-ignored)
   Make the .stepper files first with tools\convert_demos.ps1. The song name on the player is the
   file name without ".stepper" (1-23 characters: letters, digits, space, - _ ( ) .).
   The player copies the built-in songs into its song library on the first start, after a
@@ -33,7 +33,7 @@ function Write-SongFile([object[]]$songs, [string]$outFile, [string]$listName, [
   $total = 0
   foreach ($song in $songs) {
     $name = $song.BaseName
-    if ($name -notmatch '^[A-Za-z0-9 _().-]{1,23}$') { throw "Song name '$name' is not allowed on the player." }
+    if ($name -notmatch $SongNamePattern) { throw "Song name '$name' is not allowed on the player." }
     $bytes = [IO.File]::ReadAllBytes($song.FullName)
     if ($bytes.Length -lt 12 -or [Text.Encoding]::ASCII.GetString($bytes, 0, 4) -ne "STPM") { throw "$($song.Name) is not a .stepper file." }
     $arrayName = "song_" + ($name -replace '[^A-Za-z0-9]', '_')
@@ -59,7 +59,7 @@ function Write-SongFile([object[]]$songs, [string]$outFile, [string]$listName, [
   [void]$code.AppendLine("const EmbeddedPlaylist ${playlistPrefix}_PLAYLISTS[] = {")
   $songNames = @($songs | ForEach-Object { $_.BaseName })
   foreach ($playlist in $playlists) {
-    if ($playlist.Name -notmatch '^[A-Za-z0-9 _().-]{1,23}$') { throw "Playlist name '$($playlist.Name)' is not allowed on the player." }
+    if ($playlist.Name -notmatch $SongNamePattern) { throw "Playlist name '$($playlist.Name)' is not allowed on the player." }
     $missing = @($playlist.Songs | Where-Object { $songNames -notcontains $_ })
     if ($missing) { throw "Playlist '$($playlist.Name)': not built-in songs: $($missing -join ', ')" }
     $lines = ($playlist.Songs | ForEach-Object { $_ + '\n' }) -join ''
@@ -96,13 +96,15 @@ $privatePlaylists = @()
 $playlistFile = Join-Path $ProjectRoot "songs\private\playlists.txt"
 $skipFile = Join-Path $ProjectRoot "songs\private\skip.txt"
 $skip = @(); if (Test-Path $skipFile) { $skip = @(Get-Content $skipFile | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
+# Song names as tools\convert_demos.ps1 gives them (Get-SongName in DotEnv.ps1), so long file
+# names and skip.txt entries match the built-in songs.
 if ($private -and (Test-Path $playlistFile)) {
   foreach ($line in Get-Content $playlistFile) {
     if ($line -notmatch '^\s*([^#=][^=]*?)\s*=\s*(.+?)\s*$') { continue }
     $folder = Join-Path $ProjectRoot ("songs\private\" + $Matches[2])
     if (-not (Test-Path $folder)) { throw "playlists.txt: no folder $folder" }
-    $songs = @(Get-ChildItem $folder -File | Where-Object { $_.Extension -in '.mid', '.midi' -and $skip -notcontains $_.BaseName } |
-               Sort-Object Name | ForEach-Object { $_.BaseName })
+    $songs = @(Get-ChildItem $folder -File | Where-Object { $_.Extension -in '.mid', '.midi' } | Sort-Object Name |
+               ForEach-Object { Get-SongName $_.BaseName } | Where-Object { $skip -notcontains $_ })
     $privatePlaylists += [pscustomobject]@{ Name = $Matches[1]; Songs = $songs }
   }
 }

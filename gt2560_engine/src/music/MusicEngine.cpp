@@ -37,7 +37,7 @@ static uint32_t testToneEndMillis = 0;
 
 static uint32_t lastProgressLogMs = 0;
 
-static void clearNotes() {
+static void clearPlayingNotes() {
   for (uint8_t m = 0; m < NUM_MOTORS; m++) notePlaying[m] = false;
 }
 
@@ -47,6 +47,7 @@ static void clearBuffer() {
   lateNoteCount = 0;
 }
 
+// Ends a running test tone (if any) and releases the motors.
 static void finishTestTone() {
   if (!testToneActive) return;
   testToneActive = false;
@@ -70,7 +71,7 @@ bool load() {
   finishTestTone();
   disableAllMotors();
   clearBuffer();
-  clearNotes();
+  clearPlayingNotes();
   engineState = EngineState::READY;
   Serial.println(F("[PLAY] loaded, waiting for notes"));
   return true;
@@ -118,7 +119,7 @@ void stop() {
   testToneActive = false;
   disableAllMotors();
   clearBuffer();
-  clearNotes();
+  clearPlayingNotes();
   if (engineState != EngineState::IDLE) Serial.println(F("[PLAY] stopped, motors released"));
   engineState = EngineState::IDLE;
 }

@@ -9,8 +9,8 @@
   refused are marked "(must fail)". At the end it prints the poll counts, saves both boards' logs
   to logs\test_web_esp.log and logs\test_web_gt.log, and prints the important lines of each.
 
-  Opening the GT2560's port (COM5) resets it, so start this script while nothing is playing.
-  Close tools/monitor.ps1 and any Arduino IDE serial monitor first (they hold the COM ports).
+  Opening the GT2560's port resets it, so start this script while nothing is playing.
+  Close tools\monitor.ps1 and any Arduino IDE serial monitor first (they hold the COM ports).
   The ESP is reached over Wi-Fi, which can be weak, so requests time out after 3-5 s and a failed
   poll is counted rather than stopping the test.
 
@@ -26,13 +26,10 @@
 #>
 param([string]$Ip = "", [string]$GtPort = "COM5", [string]$EspPort = "COM6")
 . "$PSScriptRoot\DotEnv.ps1"
-if (-not $Ip) { $Ip = Get-PlayerHost (Read-DotEnv) }
+$Ip = Resolve-PlayerHost $Ip
 
-$BAUD = 115200   # both boards' USB debug/console speed
-$gtSerial = New-Object System.IO.Ports.SerialPort $GtPort, $BAUD
-$espSerial = New-Object System.IO.Ports.SerialPort $EspPort, $BAUD
-$gtSerial.DtrEnable = $false; $espSerial.DtrEnable = $false; $espSerial.RtsEnable = $false
-$gtSerial.Open(); $espSerial.Open()
+$gtSerial = Open-SerialPort $GtPort
+try { $espSerial = Open-SerialPort $EspPort } catch { $gtSerial.Close(); throw }
 $script:gtLog = ""; $script:espLog = ""; $script:pollsOk = 0; $script:pollsFailed = 0
 
 function Read-BothBoards {
@@ -40,7 +37,8 @@ function Read-BothBoards {
   $script:espLog += $espSerial.ReadExisting()
 }
 
-# Calls an API path; returns "HTTP <code> '<body>'" or "FAILED: <reason>".
+# Calls an API path (with the X-MIMIC header the player requires); returns
+# "HTTP <code> '<body>'" or "FAILED: <reason>".
 function Invoke-Api($path, $method = "POST") {
   try {
     $response = Invoke-WebRequest -Uri "http://$Ip$path" -Method $method -Headers @{ "X-MIMIC" = "1" } -TimeoutSec 5 -UseBasicParsing
@@ -78,7 +76,7 @@ Write-Output "status polls: ok=$($script:pollsOk) failed=$($script:pollsFailed)"
 
 $espSerial.Write("stat`n"); Start-Sleep -Milliseconds 800   # final link counters
 Read-BothBoards
-$logDir = Join-Path $PSScriptRoot "..\logs"; New-Item -ItemType Directory -Force $logDir | Out-Null
+$logDir = Get-LogDir
 [IO.File]::WriteAllText((Join-Path $logDir "test_web_esp.log"), $script:espLog)
 [IO.File]::WriteAllText((Join-Path $logDir "test_web_gt.log"), $script:gtLog)
 Write-Output "`n--- ESP log ---"

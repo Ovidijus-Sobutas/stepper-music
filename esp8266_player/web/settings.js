@@ -24,16 +24,21 @@ const SETTINGS = Object.freeze({
   status: {
     refreshEveryMs: 1000,                 // how often the page asks what is playing
     refreshAfterButtonMs: [250, 600, 1100, 1800],  // extra quick checks right after a button press
+    staleAfterMs: 4000,                   // no answer for this long: the live indicator turns red
   },
   player: {
     seekStepMs: 10000,                    // the -10 s / +10 s buttons
   },
+  light: {
+    holdAfterPressMs: 2000,   // after a press, ignore the light state in older status answers this long
+  },
   toastMs: 2500,                          // how long a message stays at the bottom of the page
 
-  // ---------------------------------------------------------------- songs
+  // ---------------------------------------------------------------- songs and playlists
   songs: {
     perPage: 8,               // songs shown before "Show more"
-    reloadAfterDemosMs: 10000, // the player writes ~0.5 MB after "Restore built-in songs"; reload then
+    reloadAfterDemosMs: 10000, // the player writes the built-in songs after "Restore built-in songs"; reload then
+    maxNameLength: 23,        // song and playlist names (firmware limit)
   },
 
   // ---------------------------------------------------------------- note tester (Motor test card)
@@ -49,6 +54,12 @@ const SETTINGS = Object.freeze({
     scanPollMs: 1500,         // the scan runs on the player; ask again this often until it's done
     reloadAfterRemoveMs: 1500,
     reloadAfterSaveMs: 8000,  // connecting to a newly saved network takes a few seconds
+  },
+
+  // ---------------------------------------------------------------- firmware update
+  update: {
+    restartWaitMs: 5000,      // after installing, MIMIC restarts: don't ask before this long...
+    pollMs: 1500,             // ...then ask this often until it answers, and reload the page
   },
 
   // ---------------------------------------------------------------- drop-down choices
@@ -125,7 +136,7 @@ const SETTINGS = Object.freeze({
     ],
     doubledNotes: [           // the same note name on two motors at once (unison or octaves)
       // Doubled notes add up their shaking and can make the guitar vibrate. Whether skipping
-      // them sounds better depends on the song: try and listen (owner, 2026-11-29). "Skip held"
+      // them sounds better depends on the song: try and listen (tests 2026-11-29). "Skip held"
       // suited most songs; for a song where it sounds thin, choose "Keep".
       { value: '-1', text: 'Keep' },
       { value: '300', text: 'Skip held doubles', selected: true },   // both notes at least 0.3 s long

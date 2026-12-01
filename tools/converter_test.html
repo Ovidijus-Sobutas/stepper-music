@@ -2,6 +2,10 @@
 <html><head><meta charset="utf-8"><title>Converter test</title>
 <style>body{font:14px system-ui,sans-serif;margin:16px}td,th{padding:4px 10px;border-bottom:1px solid #ddd;text-align:left}.ok{color:#16a34a}.bad{color:#dc2626}</style>
 </head><body>
+<!-- Checks the page's MIDI converter (esp8266_player/web/converter.js) against the reference
+     .stepper files of the original Python converter in REFERENCE_SONG_DIR. Open it through
+     tools/serve.ps1: http://localhost:8123/tools/converter_test.html. Results are also left in
+     window.results (window.done = true when finished) for automated runs. -->
 <h1>Converter test: JavaScript vs midi_to_stepper.py</h1>
 <p>Each song: the browser converts the .mid; the result is compared byte for byte with the .stepper
 file the Python script produced. Default options first; if they differ, the other options are tried.</p>
@@ -47,7 +51,7 @@ function eventAt(bytes, i) {
       }
       const sum = StepperConverter.summarize(StepperConverter.convert(midi, match || firstOpts));
       res.notes = sum.notes;
-      // G3 options must not change the result when everything is selected and left at defaults.
+      // The part selection options must not change the result when everything is selected and left at defaults.
       const parts = StepperConverter.listParts(midi);
       const all = new Set(parts.map(p => p.key));
       const withKeep = StepperConverter.toStepperBytes(StepperConverter.convert(midi, { mode: 'note', keep: all, speed: 1, transpose: 0 }).events);

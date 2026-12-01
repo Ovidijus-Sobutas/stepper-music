@@ -13,7 +13,8 @@
     6. final status   "stat": link counters of both sides
   Section 5.3 of docs/PLAN.md describes the protocol and the expected results.
 
-  Close tools/monitor.ps1 and any Arduino IDE serial monitor first (they hold the COM ports).
+  Close tools\monitor.ps1 and any Arduino IDE serial monitor first (they hold the COM ports).
+  Opening the GT2560's port resets it, so start this test while nothing is playing.
 
 .PARAMETER GtPort
   COM port of the GT2560 (FTDI USB-serial). Default COM5.
@@ -26,15 +27,12 @@
   .\tools\test_a2.ps1 -Pings 5000
 #>
 param([string]$GtPort = "COM5", [string]$EspPort = "COM6", [int]$Pings = 1000)
-
-$BAUD = 115200   # both boards' USB debug/console speed
+. "$PSScriptRoot\DotEnv.ps1"
 
 # Opening the GT2560's port resets it (FTDI DTR auto-reset), which this test wants: step 1 shows
 # its startup. DTR/RTS are then kept low so neither board is held in reset.
-$gtSerial = New-Object System.IO.Ports.SerialPort $GtPort, $BAUD
-$espSerial = New-Object System.IO.Ports.SerialPort $EspPort, $BAUD
-$gtSerial.DtrEnable = $false; $espSerial.DtrEnable = $false; $espSerial.RtsEnable = $false
-$gtSerial.Open(); $espSerial.Open()
+$gtSerial = Open-SerialPort $GtPort
+try { $espSerial = Open-SerialPort $EspPort } catch { $gtSerial.Close(); throw }
 
 # Everything received so far from each board; each step prints only its own part.
 $script:gtLog = ""; $script:espLog = ""
@@ -75,8 +73,8 @@ $espSerial.RtsEnable = $true; Start-Sleep -Milliseconds 100; $espSerial.RtsEnabl
 Invoke-TestStep "1. startup (both boards restarted)" $null 4
 Invoke-TestStep "2. $Pings pings" "ping $Pings" ($Pings / 50 + 30) "result: (PASS|FAIL)"   # ~50 pings/s, plus margin
 Invoke-TestStep "3. corruption test" "corrupt" 3
-# The GT2560's link timeout is LINK_TIMEOUT_MS = 6000 (gt2560_engine/src/config.h; was 2 s in the
-# first A2 version), so this step waits 8 s to see the timeout and the motors being released.
+# The GT2560's link timeout is LINK_TIMEOUT_MS = 6000 (gt2560_engine/src/config.h), so this step
+# waits 8 s to see the timeout and the motors being released.
 Invoke-TestStep "4. heartbeat off (GT2560 must time out after 6 s)" "hb off" 8
 Invoke-TestStep "5. heartbeat on (link must recover by itself)" "hb on" 2
 Invoke-TestStep "6. final status" "stat" 1.5

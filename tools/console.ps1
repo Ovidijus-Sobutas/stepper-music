@@ -8,8 +8,8 @@
   until the step's time is up or the ESP prints a line matching the step's stop pattern.
   Type "help" in the console (as a step) to list the ESP's commands.
 
-  Close tools/monitor.ps1 and any Arduino IDE serial monitor first: a COM port can be open in
-  only one program at a time.
+  Close tools\monitor.ps1 and any Arduino IDE serial monitor first: a COM port can be open in
+  only one program at a time. Opening the GT2560's port may reset it (stops a playing song).
 
 .PARAMETER Steps
   One or more steps, each "command|seconds[|stop-regex]":
@@ -37,15 +37,19 @@ param(
   [string]$EspPort = "COM6",
   [switch]$ResetEsp
 )
+. "$PSScriptRoot\DotEnv.ps1"
 
-$BAUD = 115200   # both boards' USB debug/console speed
+# Check the steps before opening the ports (opening the GT2560's port may reset it).
+foreach ($step in $Steps) {
+  $parts = $step -split '\|', 3
+  if ($parts.Count -lt 2 -or $parts[1].Trim() -notmatch '^\d*\.?\d+$') {
+    throw "Step '$step' is not ""command|seconds[|stop-regex]""."
+  }
+}
 
 # DTR/RTS are kept low so opening the ports does not hold either board in reset.
-# Note: the GT2560 (FTDI + Arduino bootloader) may still reset once when its port opens.
-$gtSerial = New-Object System.IO.Ports.SerialPort $GtPort, $BAUD
-$espSerial = New-Object System.IO.Ports.SerialPort $EspPort, $BAUD
-$gtSerial.DtrEnable = $false; $espSerial.DtrEnable = $false; $espSerial.RtsEnable = $false
-$gtSerial.Open(); $espSerial.Open()
+$gtSerial = Open-SerialPort $GtPort
+try { $espSerial = Open-SerialPort $EspPort } catch { $gtSerial.Close(); throw }
 
 # Everything received so far from each board; each step prints only its own part.
 $script:gtLog = ""; $script:espLog = ""
@@ -78,15 +82,18 @@ function Invoke-Step([string]$command, [double]$seconds, [string]$stopPattern) {
   Write-Output "--- GT2560 ---"; Write-Output $script:gtLog.Substring($gtStart).Trim()
 }
 
-if ($ResetEsp) { Restart-Esp }
-Start-Sleep -Seconds 3   # opening COM5 may reset the GT2560; let both boards settle
-Read-BothBoards
-Write-Output "--- startup: ESP ---"; Write-Output $script:espLog.Trim()
-Write-Output "--- startup: GT2560 ---"; Write-Output $script:gtLog.Trim()
+try {
+  if ($ResetEsp) { Restart-Esp }
+  Start-Sleep -Seconds 3   # opening the GT2560's port may reset it; let both boards settle
+  Read-BothBoards
+  Write-Output "--- startup: ESP ---"; Write-Output $script:espLog.Trim()
+  Write-Output "--- startup: GT2560 ---"; Write-Output $script:gtLog.Trim()
 
-foreach ($step in $Steps) {
-  $parts = $step -split '\|', 3
-  $stopPattern = if ($parts.Count -gt 2) { $parts[2] } else { "" }
-  Invoke-Step $parts[0] ([double]$parts[1]) $stopPattern
+  foreach ($step in $Steps) {
+    $parts = $step -split '\|', 3
+    $stopPattern = if ($parts.Count -gt 2) { $parts[2] } else { "" }
+    Invoke-Step $parts[0] ([double]$parts[1]) $stopPattern
+  }
+} finally {
+  $gtSerial.Close(); $espSerial.Close()   # also on Ctrl+C, so the ports are free again
 }
-$gtSerial.Close(); $espSerial.Close()

@@ -4,7 +4,8 @@
 
 .DESCRIPTION
   Prints every line from the GT2560 (yellow) and the ESP8266 (cyan) with a timestamp, and appends
-  it to logs\gt2560.log and logs\esp8266.log (created next to the tools folder).
+  it to logs\gt2560.log and logs\esp8266.log (in the project folder).
+  Opening the GT2560's port may reset it (FTDI auto-reset), which stops a playing song.
   A board whose port cannot be opened is skipped with a red message; the other is still shown.
 
   Stop it with Ctrl+C before uploading firmware or running any tools\test_*.ps1 script: while it
@@ -29,19 +30,17 @@ param(
   [string]$GtPort = "COM5", [int]$GtBaud = 115200,
   [string]$EspPort = "COM6", [int]$EspBaud = 115200
 )
+. "$PSScriptRoot\DotEnv.ps1"
 
-$logDir = Join-Path $PSScriptRoot "..\logs"
-New-Item -ItemType Directory -Force $logDir | Out-Null
+$logDir = Get-LogDir
 $gtLogFile = Join-Path $logDir "gt2560.log"
 $espLogFile = Join-Path $logDir "esp8266.log"
 
 # Opens a port without asserting DTR/RTS (they are wired to the boards' reset/boot pins).
-# Returns $null if the port is missing or busy (e.g. held by the Arduino IDE).
-function Open-SerialPort($portName, $baudRate) {
-  $serial = New-Object System.IO.Ports.SerialPort $portName, $baudRate
-  $serial.DtrEnable = $false; $serial.RtsEnable = $false
-  try { $serial.Open(); return $serial }
-  catch { Write-Host "Cannot open $portName ($($_.Exception.Message))" -ForegroundColor Red; return $null }
+# Returns $null if the port is missing or busy (e.g. held by the Arduino IDE): that board is skipped.
+function Open-PortOrSkip([string]$portName, [int]$baudRate) {
+  try { return Open-SerialPort $portName $baudRate }
+  catch { Write-Host $_.Exception.Message -ForegroundColor Red; return $null }
 }
 
 # Adds newly received text to the board's line buffer, then prints and logs every complete line.
@@ -57,8 +56,8 @@ function Write-CompleteLines([ref]$lineBuffer, $newText, $tag, $color, $logFile)
   }
 }
 
-$gtSerial = Open-SerialPort $GtPort $GtBaud
-$espSerial = Open-SerialPort $EspPort $EspBaud
+$gtSerial = Open-PortOrSkip $GtPort $GtBaud
+$espSerial = Open-PortOrSkip $EspPort $EspBaud
 Write-Host "Monitoring GT2560 on $GtPort ($GtBaud) [yellow] and ESP8266 on $EspPort ($EspBaud) [cyan]. Ctrl+C to stop."
 Write-Host "Logs: $gtLogFile , $espLogFile"
 $gtPartialLine = ""; $espPartialLine = ""

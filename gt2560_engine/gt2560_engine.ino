@@ -1,12 +1,17 @@
 /**
- * Stepper music engine for the GT2560 Rev A (ATmega2560).
+ * MIMIC stepper music engine for the GT2560 Rev A (ATmega2560).
  *
  * Real-time side of the Wi-Fi music player: receives commands and note events from the
  * NodeMCU ESP8266 over Serial1 (TX1 = D18, RX1 = D19) and plays them on 5 steppers.
- * USB (Serial, 115200) is the debug log. See docs/PLAN.md.
+ * USB (Serial, USB_BAUD) is the debug log; every line starts with a tag such as [PLAY] or [LINK].
+ * Protocol and design: docs/PLAN.md.
  *
- * Modules: comm/ (link to the ESP), music/ (song buffer and clock), motors/ (step timing and
- * driver power). All settings are in src/config.h.
+ * Modules (all settings are in src/config.h):
+ *   comm/    link to the ESP: frame codec, command handlers, safety timeout
+ *   music/   note buffer, song clock and playback states
+ *   motors/  step timing (timer interrupts) and driver power
+ *   light/   the guitar light on the FAN output
+ *   temp/    thermistor inputs (motor and driver temperature)
  */
 #include "src/config.h"
 #include "src/motors/MotorManager.h"
@@ -15,18 +20,22 @@
 #include "src/light/Light.h"
 #include "src/temp/Thermistors.h"
 
+static void logBootBanner() {
+  Serial.println();
+  Serial.println(F("=== GT2560 music engine ==="));
+  Serial.print(F("[BOOT] firmware "));
+  Serial.println(F(FW_VERSION));
+  Serial.println(F("[BOOT] motors disabled, heaters off"));
+  Serial.print(F("[BOOT] link: Serial1 (D18/D19) at "));
+  Serial.println(LINK_BAUD);
+}
+
 void setup() {
   motorsInitSafe();  // first: heaters off, drivers disabled
   lightBegin();      // the guitar light as it was before the power was cut
 
   Serial.begin(USB_BAUD);
-  Serial.println();
-  Serial.println(F("=== GT2560 music engine ==="));
-  Serial.print(F("Firmware: "));
-  Serial.println(F(FW_VERSION));
-  Serial.println(F("Motors: disabled, heaters: off"));
-  Serial.print(F("Link: Serial1 (D18/D19) at "));
-  Serial.println(LINK_BAUD);
+  logBootBanner();
 
   esplink::begin();
 }
@@ -36,7 +45,7 @@ static void logStatusIfDue() {
   static uint32_t lastStatusLogMs = 0;
   if (engine::state() == EngineState::PLAYING || millis() - lastStatusLogMs < STATUS_LOG_MS) return;
   lastStatusLogMs = millis();
-  Serial.print(F("[GT] state="));
+  Serial.print(F("[STATUS] state="));
   Serial.print(engine::stateName());
   Serial.print(F(" link="));
   Serial.print(esplink::connected() ? F("UP") : F("DOWN"));

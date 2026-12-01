@@ -56,8 +56,11 @@ static void sendFormatted(const char *fmt, ...) {
   sendFrame(body);
 }
 
+static void replyOk(uint8_t seq) { sendFormatted("OK,%u", seq); }
+
+// For commands the engine may refuse in its current state (PLAY while IDLE, ...).
 static void replyOkOrStateError(uint8_t seq, bool ok) {
-  if (ok) sendFormatted("OK,%u", seq);
+  if (ok) replyOk(seq);
   else sendFormatted("ERR,%u,STATE", seq);
 }
 
@@ -127,16 +130,27 @@ enum class ConfigResult : uint8_t { SET, SHOW, UNKNOWN_KEY };
 
 static bool isValidMicrostepCount(uint32_t v) { return v == 1 || v == 2 || v == 4 || v == 8 || v == 16; }
 
-// Closest to the stepper_music player: tight bursts, no guards.
+// "CFG classic": closest to the stepper_music player (tight pushes, no guards). Level, micro,
+// group, oct and accel are left as they are.
 static void applyClassicPreset(ToneSettings &s) {
-  s.mode = TONE_PUSH; s.spacingUs = 12; s.rampPeriods = 0; s.maxFullSteps = 0; engine::setReleaseMs(60000);
+  s.mode = TONE_PUSH;
+  s.spacingUs = 12;
+  s.rampPeriods = 0;
+  s.maxFullSteps = 0;
   s.stepBudget = DEFAULT_STEP_BUDGET;  // the CPU guard stays: without it the link fails
+  engine::setReleaseMs(60000);
 }
 
+// "CFG default": the start values from config.h (the level is left as it is).
 static void applyDefaultPreset(ToneSettings &s) {
-  s.mode = DEFAULT_TONE_MODE; s.spacingUs = DEFAULT_STEP_SPACING_US; s.rampPeriods = DEFAULT_RAMP_PERIODS;
-  s.maxFullSteps = DEFAULT_MAX_FULL_STEPS; s.microsteps = DEFAULT_MICROSTEPS;
-  s.stepBudget = DEFAULT_STEP_BUDGET; s.group = DEFAULT_GROUP; s.octave = DEFAULT_OCTAVE;
+  s.mode = DEFAULT_TONE_MODE;
+  s.spacingUs = DEFAULT_STEP_SPACING_US;
+  s.rampPeriods = DEFAULT_RAMP_PERIODS;
+  s.maxFullSteps = DEFAULT_MAX_FULL_STEPS;
+  s.microsteps = DEFAULT_MICROSTEPS;
+  s.stepBudget = DEFAULT_STEP_BUDGET;
+  s.group = DEFAULT_GROUP;
+  s.octave = DEFAULT_OCTAVE;
   s.startRampMs = DEFAULT_START_RAMP_MS;
   engine::setReleaseMs(DEFAULT_RELEASE_MS);
 }
@@ -150,12 +164,12 @@ static ConfigResult applyConfig(const char *key, const char *valueText) {
   else if (!strcmp(key, "group")) s.group = isValidMicrostepCount(v) ? v : s.group;
   else if (!strcmp(key, "oct")) s.octave = constrain(signedValue, -2L, 2L);
   else if (!strcmp(key, "spacing")) s.spacingUs = constrain(v, 12UL, 2000UL);
-  else if (!strcmp(key, "ramp")) s.rampPeriods = constrain(v, 0UL, 50UL);
-  else if (!strcmp(key, "accel")) s.startRampMs = constrain(v, 0UL, 250UL);
-  else if (!strcmp(key, "maxfs")) s.maxFullSteps = constrain(v, 0UL, 20000UL);
-  else if (!strcmp(key, "budget")) s.stepBudget = constrain(v, 0UL, 40000UL);
+  else if (!strcmp(key, "ramp")) s.rampPeriods = min(v, 50UL);
+  else if (!strcmp(key, "accel")) s.startRampMs = min(v, 250UL);
+  else if (!strcmp(key, "maxfs")) s.maxFullSteps = min(v, 20000UL);
+  else if (!strcmp(key, "budget")) s.stepBudget = min(v, 40000UL);
   else if (!strcmp(key, "micro")) s.microsteps = isValidMicrostepCount(v) ? v : s.microsteps;
-  else if (!strcmp(key, "release")) engine::setReleaseMs(constrain(v, 0UL, 60000UL));
+  else if (!strcmp(key, "release")) engine::setReleaseMs(min(v, 60000UL));
   else if (!strcmp(key, "level")) toneSetLevel((uint8_t)v);
   else if (!strcmp(key, "even")) s.mode = TONE_EVEN;
   else if (!strcmp(key, "push")) s.mode = TONE_PUSH;
@@ -192,13 +206,38 @@ static void handleConfig(const link::Frame &f, uint8_t seq) {
       sendFormatted("ERR,%u,KEY", seq);
       break;
     case ConfigResult::SET:
-      replyOkOrStateError(seq, true);  // single setting (the ESP sends a whole style as a series of these)
+      replyOk(seq);  // single setting (the ESP sends a whole style as a series of these)
       break;
     case ConfigResult::SHOW:
       logToneSettings(toneSettings());
       sendTuneReply(seq, toneSettings());
       break;
   }
+}
+
+static void handleStop(uint8_t seq) {
+  engine::stop();
+  replyOk(seq);
+}
+
+static void handleLevel(const link::Frame &f, uint8_t seq) {  // LEVEL,seq,level (clamped to 1..MAX_LEVEL)
+  toneSetLevel((uint8_t)fieldAsUint(f, 2));
+  replyOk(seq);
+}
+
+static void handleLight(const link::Frame &f, uint8_t seq) {  // LIGHT,seq,level 0..255
+  if (f.count < 3 || fieldAsUint(f, 2) > 255) {
+    sendFormatted("ERR,%u,ARG", seq);
+    return;
+  }
+  lightSet((uint8_t)fieldAsUint(f, 2));
+  replyOk(seq);
+}
+
+// TEST,seq,motor,note,ms (motor 5 = engine::TEST_ALL_MOTORS: all motors at once)
+static void handleTest(const link::Frame &f, uint8_t seq) {
+  replyOkOrStateError(seq, engine::playTestTone((uint8_t)fieldAsUint(f, 2), (uint8_t)fieldAsUint(f, 3),
+                                                (uint16_t)fieldAsUint(f, 4)));
 }
 
 // Commands other than N and PING: rare, so each one is logged on USB.
@@ -216,24 +255,12 @@ static void handleCommand(const link::Frame &f, uint8_t seq) {
   else if (f.is("PLAY")) replyOkOrStateError(seq, engine::play());
   else if (f.is("PAUSE")) replyOkOrStateError(seq, engine::pause());
   else if (f.is("RESUME")) replyOkOrStateError(seq, engine::resume());
-  else if (f.is("STOP")) {
-    engine::stop();
-    replyOkOrStateError(seq, true);
-  } else if (f.is("LEVEL")) {
-    toneSetLevel((uint8_t)fieldAsUint(f, 2));
-    replyOkOrStateError(seq, true);
-  } else if (f.is("CFG")) handleConfig(f, seq);
-  else if (f.is("LIGHT")) {  // LIGHT,seq,level 0..255
-    if (f.count < 3 || fieldAsUint(f, 2) > 255) sendFormatted("ERR,%u,ARG", seq);
-    else {
-      lightSet((uint8_t)fieldAsUint(f, 2));
-      replyOkOrStateError(seq, true);
-    }
-  }
-  else if (f.is("TEST")) {  // TEST,seq,motor,note,ms (motor 5 = all motors at once)
-    replyOkOrStateError(seq, engine::playTestTone((uint8_t)fieldAsUint(f, 2), (uint8_t)fieldAsUint(f, 3),
-                                                  (uint16_t)fieldAsUint(f, 4)));
-  } else sendFormatted("ERR,%u,UNKNOWN", seq);
+  else if (f.is("STOP")) handleStop(seq);
+  else if (f.is("LEVEL")) handleLevel(f, seq);
+  else if (f.is("CFG")) handleConfig(f, seq);
+  else if (f.is("LIGHT")) handleLight(f, seq);
+  else if (f.is("TEST")) handleTest(f, seq);
+  else sendFormatted("ERR,%u,UNKNOWN", seq);
 }
 
 static void handleFrame(const link::Frame &f) {
@@ -254,14 +281,10 @@ static void handleFrame(const link::Frame &f) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Public
+// Polling: loop timing and the safety timeout
 // ---------------------------------------------------------------------------------------------
 
-void begin() {
-  Serial1.begin(LINK_BAUD);
-  sendFormatted("BOOT,0,%s", FW_VERSION);
-}
-
+// Longest pause between two poll() calls, reported (in ms) by the next PS reply.
 static void trackLoopGap() {
   static uint32_t lastPollUs = 0;
   uint32_t nowUs = micros();
@@ -278,6 +301,15 @@ static void checkLinkTimeout() {
   Serial.println(F(" ms"));
   engine::stop();
   Serial.println(F("[SAFETY] link timeout -> playback stopped, motors disabled, state IDLE"));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Public
+// ---------------------------------------------------------------------------------------------
+
+void begin() {
+  Serial1.begin(LINK_BAUD);
+  sendFormatted("BOOT,0,%s", FW_VERSION);
 }
 
 void poll() {

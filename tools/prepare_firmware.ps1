@@ -7,7 +7,7 @@
   1. Reads .env (copy .env.example to .env first) and writes esp8266_player\src\LocalConfig.h
      with the hotspot password and the player's network name. LocalConfig.h is not committed.
   2. Packs the web page (tools\build_web.ps1) into esp8266_player\src\web\WebAssets.h.
-  Then compile and flash as described in README.md.
+  Then compile and flash as described in docs\BUILD.md.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File tools\prepare_firmware.ps1

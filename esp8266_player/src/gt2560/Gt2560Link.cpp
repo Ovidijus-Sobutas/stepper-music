@@ -1,5 +1,7 @@
+// Serial link to the GT2560: requests, replies, heartbeat and the link tests. See Gt2560Link.h.
 #include "Gt2560Link.h"
 #include "../config.h"
+#include "../system/Log.h"
 
 void Gt2560Link::begin() {
   serial_.begin(LINK_BAUD, SWSERIAL_8N1, LINK_RX_PIN, LINK_TX_PIN, false, 256);
@@ -14,7 +16,7 @@ bool Gt2560Link::connected() const {
 
 void Gt2560Link::setHeartbeat(bool on) {
   heartbeat_ = on;
-  Serial.printf("[LINK] heartbeat %s\n", on ? "ON" : "OFF (GT2560 should time out after 6 s)");
+  LOGF("[LINK] heartbeat %s\n", on ? "ON" : "OFF (GT2560 should time out after 6 s)");
 }
 
 void Gt2560Link::poll() {
@@ -39,7 +41,7 @@ int Gt2560Link::send(const char *type, const char *args) {
   else snprintf(body, sizeof(body), "%s,%u", type, seq);
   pending_.length = link::build(pending_.frame, sizeof(pending_.frame), body);
   if (!pending_.length) {
-    Serial.printf("[LINK] frame too long, not sent: %s\n", body);
+    LOGF("[LINK] frame too long, not sent: %s\n", body);
     return -1;
   }
   pending_.active = true;
@@ -67,7 +69,7 @@ void Gt2560Link::retryOrGiveUp() {
   }
   failureCount_++;
   strlcpy(lastError_, "NO REPLY", sizeof(lastError_));
-  Serial.printf("[LINK] no reply to %s (seq %u) after %u tries\n", pending_.type, pending_.seq, pending_.tries);
+  LOGF("[LINK] no reply to %s (seq %u) after %u tries\n", pending_.type, pending_.seq, pending_.tries);
   completePending(false);
 }
 
@@ -101,14 +103,14 @@ bool Gt2560Link::succeeded(int seq) const {
 void Gt2560Link::sendRaw(const char *text) {
   serial_.print(text);
   serial_.print('\n');
-  Serial.printf("[LINK] raw sent: %s\n", text);
+  LOGF("[LINK] raw sent: %s\n", text);
 }
 
 void Gt2560Link::printStats() const {
   const link::ParserStats &s = parser_.stats();
-  Serial.printf("[LINK] ESP: requests=%lu retries=%lu failures=%lu | received ok=%lu bad=%lu overflow=%lu junk=%lu\n",
-                (unsigned long)requestCount_, (unsigned long)retryCount_, (unsigned long)failureCount_,
-                (unsigned long)s.ok, (unsigned long)s.bad, (unsigned long)s.overflows, (unsigned long)s.junk);
+  LOGF("[LINK] ESP: requests=%lu retries=%lu failures=%lu | received ok=%lu bad=%lu overflow=%lu junk=%lu\n",
+       (unsigned long)requestCount_, (unsigned long)retryCount_, (unsigned long)failureCount_,
+       (unsigned long)s.ok, (unsigned long)s.bad, (unsigned long)s.overflows, (unsigned long)s.junk);
 }
 
 void Gt2560Link::reportConnectionChange() {
@@ -116,7 +118,7 @@ void Gt2560Link::reportConnectionChange() {
   if (isConnected == wasConnected_) return;
   wasConnected_ = isConnected;
   if (isConnected) Serial.println(F("[LINK] GT2560: CONNECTED"));
-  else Serial.printf("[LINK] GT2560: NOT CONNECTED (no valid frame for %u ms)\n", GT_CONNECTED_TIMEOUT_MS);
+  else LOGF("[LINK] GT2560: NOT CONNECTED (no valid frame for %u ms)\n", GT_CONNECTED_TIMEOUT_MS);
 }
 
 // ---------------------------------------------------------------- receiving
@@ -135,7 +137,7 @@ void Gt2560Link::handleFrame(const link::Frame &frame) {
     strlcpy(gtVersion_, frame.field(2), sizeof(gtVersion_));
     rebooted_ = true;
     bootCount_++;
-    Serial.printf("[LINK] GT2560 booted, firmware %s\n", gtVersion_);
+    LOGF("[LINK] GT2560 booted, firmware %s\n", gtVersion_);
     return;
   }
 
@@ -162,12 +164,12 @@ void Gt2560Link::handleReply(const link::Frame &frame) {
     if (frame.count > 3) gtSongMs_ = strtoul(frame.field(3), nullptr, 10);
   } else if (frame.is("ERR")) {
     strlcpy(lastError_, frame.field(2), sizeof(lastError_));
-    Serial.printf("[LINK] GT2560 refused %s (seq %u): %s\n", pending_.type, frame.seq(), lastError_);
+    LOGF("[LINK] GT2560 refused %s (seq %u): %s\n", pending_.type, frame.seq(), lastError_);
     completePending(false);
     return;
   } else if (frame.is("VER")) {
     strlcpy(gtVersion_, frame.field(2), sizeof(gtVersion_));
-    Serial.printf("[LINK] GT2560 firmware %s\n", gtVersion_);
+    LOGF("[LINK] GT2560 firmware %s\n", gtVersion_);
   } else if (frame.is("STAT")) {
     printStatReply(frame);
   } else if (frame.is("PS")) {
@@ -175,7 +177,7 @@ void Gt2560Link::handleReply(const link::Frame &frame) {
   } else if (frame.is("TUNE")) {
     printTuneReply(frame);
   } else if (frame.is("OK")) {
-    Serial.printf("[LINK] %s OK\n", pending_.type);
+    LOGF("[LINK] %s OK\n", pending_.type);
   }
   completePending(true);
 }
@@ -183,29 +185,29 @@ void Gt2560Link::handleReply(const link::Frame &frame) {
 // STAT,seq,state,uptime,framesOk,framesBad,overflows,junk,timeouts,motors
 void Gt2560Link::printStatReply(const link::Frame &frame) {
   strlcpy(gtState_, frame.field(2), sizeof(gtState_));
-  Serial.printf("[LINK] GT2560 STAT: state=%s uptime=%ss frames ok=%s bad=%s overflow=%s junk=%s "
-                "timeouts=%s motors=%s\n",
-                frame.field(2), frame.field(3), frame.field(4), frame.field(5), frame.field(6), frame.field(7),
-                frame.field(8), frame.field(9));
+  LOGF("[LINK] GT2560 STAT: state=%s uptime=%ss frames ok=%s bad=%s overflow=%s junk=%s "
+       "timeouts=%s motors=%s\n",
+       frame.field(2), frame.field(3), frame.field(4), frame.field(5), frame.field(6), frame.field(7),
+       frame.field(8), frame.field(9));
   printStats();
 }
 
 // PS,seq,state,songMs,buffered,late,motors,level,repeats,loopGapMs,droppedSteps
 void Gt2560Link::printPlaybackReply(const link::Frame &frame) {
   strlcpy(gtState_, frame.field(2), sizeof(gtState_));
-  Serial.printf("[LINK] GT2560 playback: state=%s song=%.1fs buffered=%s late=%s motors=%s level=%s repeats=%s "
-                "loop-gap=%sms dropped-steps=%s\n",
-                frame.field(2), atol(frame.field(3)) / 1000.0, frame.field(4), frame.field(5), frame.field(6),
-                frame.field(7), frame.field(8), frame.field(9), frame.field(10));
+  LOGF("[LINK] GT2560 playback: state=%s song=%.1fs buffered=%s late=%s motors=%s level=%s repeats=%s "
+       "loop-gap=%sms dropped-steps=%s\n",
+       frame.field(2), atol(frame.field(3)) / 1000.0, frame.field(4), frame.field(5), frame.field(6),
+       frame.field(7), frame.field(8), frame.field(9), frame.field(10));
 }
 
 // TUNE,seq,mode,level,micro,group,oct,spacing,ramp,maxfs,release,budget
 void Gt2560Link::printTuneReply(const link::Frame &frame) {
-  Serial.printf("[CFG] mode=%s group=%s oct=%s level=%s micro=1/%s spacing=%sus ramp=%s maxfs=%s release=%sms "
-                "budget=%s accel=%s\n",
-                frame.field(2), frame.field(5), frame.field(6), frame.field(3), frame.field(4), frame.field(7),
-                frame.field(8), frame.field(9), frame.field(10), frame.field(11),
-                frame.count > 12 ? frame.field(12) : "-");
+  LOGF("[CFG] mode=%s group=%s oct=%s level=%s micro=1/%s spacing=%sus ramp=%s maxfs=%s release=%sms "
+       "budget=%s accel=%s\n",
+       frame.field(2), frame.field(5), frame.field(6), frame.field(3), frame.field(4), frame.field(7),
+       frame.field(8), frame.field(9), frame.field(10), frame.field(11),
+       frame.count > 12 ? frame.field(12) : "-");
 }
 
 // ---------------------------------------------------------------- link tests
@@ -216,7 +218,7 @@ void Gt2560Link::startPingBurst(uint16_t count) {
   burst_.total = count;
   burst_.startMs = millis();
   burst_.retriesAtStart = retryCount_;
-  Serial.printf("[TEST] ping burst: %u pings, one at a time, %u tries each\n", count, LINK_TRIES);
+  LOGF("[TEST] ping burst: %u pings, one at a time, %u tries each\n", count, LINK_TRIES);
 }
 
 void Gt2560Link::pollPingBurst() {
@@ -241,14 +243,14 @@ void Gt2560Link::pollPingBurst() {
 
 void Gt2560Link::finishPingBurst() {
   burst_.active = false;
-  Serial.printf("[TEST] ping burst done in %lu ms: ok=%u failed=%u retries=%lu\n",
-                (unsigned long)(millis() - burst_.startMs), burst_.ok, burst_.failed,
-                (unsigned long)(retryCount_ - burst_.retriesAtStart));
+  LOGF("[TEST] ping burst done in %lu ms: ok=%u failed=%u retries=%lu\n",
+       (unsigned long)(millis() - burst_.startMs), burst_.ok, burst_.failed,
+       (unsigned long)(retryCount_ - burst_.retriesAtStart));
   if (burst_.ok)
-    Serial.printf("[TEST] round trip: min=%.1f ms avg=%.1f ms max=%.1f ms\n", burst_.minRoundTripUs / 1000.0,
-                  (double)burst_.sumRoundTripUs / burst_.ok / 1000.0, burst_.maxRoundTripUs / 1000.0);
+    LOGF("[TEST] round trip: min=%.1f ms avg=%.1f ms max=%.1f ms\n", burst_.minRoundTripUs / 1000.0,
+         (double)burst_.sumRoundTripUs / burst_.ok / 1000.0, burst_.maxRoundTripUs / 1000.0);
   printStats();
-  Serial.printf("[TEST] result: %s\n", burst_.failed == 0 ? "PASS" : "FAIL");
+  LOGF("[TEST] result: %s\n", burst_.failed == 0 ? "PASS" : "FAIL");
 }
 
 void Gt2560Link::startCorruptionTest() {

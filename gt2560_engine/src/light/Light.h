@@ -8,4 +8,3 @@
 
 void lightBegin();              // restore the saved brightness (call once at start)
 void lightSet(uint8_t level);   // 0 = off .. 255 = full; saved for the next start
-uint8_t lightLevel();

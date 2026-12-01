@@ -3,6 +3,7 @@
 // API used by the page. Errors are answered with 409 (400 for a bad Wi-Fi form) and a plain-text
 // message that the page shows as it is. Only MIMIC's own page may use the API: every POST needs
 // the header X-MIMIC, and API requests must be addressed to MIMIC's own name or IP (else 403).
+// While a firmware update arrives, every other request gets 503.
 //   GET  /status, /api/songs, /api/sound, /scan
 //   POST /api/play?song=, /api/pause, /api/resume, /api/stop, /api/level?value=, /api/test?motor=[&note=][&ms=]
 //   POST /api/upload?name= (multipart), /api/delete?song=, /api/rename?song=&to=, /api/demos
@@ -13,7 +14,7 @@
 //   POST /api/seek?ms=  (the playing song from that point); /api/test?motor=all&together=1: all at once
 //   GET  /api/motors   POST /api/motors?enabled=&X=41,44-45&..|defaults=1, /api/motors-mark?motor=&note=&avoid=
 //   POST /save (ssid, pass), /forget (all networks), /api/wifi-remove?ssid=
-//   GET  /api/info   POST /api/restart, /api/factory-reset?confirm=RESET
+//   GET  /api/info   POST /api/restart, /api/factory-reset?confirm=RESET, /api/light?on=0|1
 //   POST /api/update?size=<bytes> (multipart: the firmware .bin; installed when complete, then the ESP restarts)
 // A route also answers "<route>/anything": no route may be another one plus "/...".
 //

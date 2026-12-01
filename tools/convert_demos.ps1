@@ -16,10 +16,10 @@
   speed 100 %) and sends the result back here. Press Ctrl+C when the page says "done".
   Afterwards run tools\build_demos.ps1 to build them into the ESP8266 firmware.
 
-.PARAMETER NoBrowser
-  Only start the server; open the page yourself.
 .PARAMETER Port
   Local port for the server (default 8124).
+.PARAMETER NoBrowser
+  Only start the server; open the page yourself.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File tools\convert_demos.ps1
@@ -43,14 +43,6 @@ function Send-Text($context, [int]$status, [string]$text) {
   Send-Response $context $status ([Text.Encoding]::UTF8.GetBytes($text))
 }
 
-# A file name as a song name the player accepts (1-23 characters: letters, digits, space - _ ( ) .).
-function Get-SongName([string]$baseName) {
-  $name = ($baseName -replace '_', ' ' -replace '[^A-Za-z0-9 ().-]', '').Trim()
-  if ($name.Length -gt 23 -and $name.Contains(' - ')) { $name = $name.Substring(0, $name.IndexOf(' - ')) }
-  if ($name.Length -gt 23) { $name = $name.Substring(0, 23).Trim() }
-  if (-not $name) { $name = 'song' }
-  return $name.Substring(0, 1).ToUpper() + $name.Substring(1)
-}
 
 # Path of a project file as a URL path ("/songs/demos/x.mid").
 function Get-UrlPath([string]$fullPath) {
@@ -101,7 +93,7 @@ function Send-SongList($context) {
 function Save-Stepper($context) {
   $name = $context.Request.QueryString["name"]
   $set = $context.Request.QueryString["set"]
-  if (-not $name -or $name -notmatch '^[A-Za-z0-9 _().-]{1,23}$') { Send-Text $context 400 "bad song name"; return }
+  if (-not $name -or $name -notmatch $SongNamePattern) { Send-Text $context 400 "bad song name"; return }
   # "lab": trial conversions for listening tests, kept out of the built-in songs
   $dir = if ($set -eq 'private') { $privateOutDir } elseif ($set -eq 'lab') { Join-Path $ProjectRoot "logs\lab" } else { $demoDir }
   New-Item -ItemType Directory -Force $dir | Out-Null

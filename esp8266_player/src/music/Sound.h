@@ -58,7 +58,7 @@ private:
   void updateStyleId();
 
   SoundSettings settings_;
-  char styleId_[16] = "smooth";
+  char styleId_[16] = "balanced";
   uint16_t unsentMask_ = ALL_SETTINGS;  // bit i = setting i still has to be sent to the GT2560
   bool loading_ = false;
 };

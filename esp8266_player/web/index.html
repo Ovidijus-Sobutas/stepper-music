@@ -1,8 +1,10 @@
 <!doctype html>
 <!--
-  Music Player web page, served by the ESP8266 (packed into the firmware by tools/build_web.ps1).
+  MIMIC web page, served by the ESP8266 (packed into the firmware by tools/build_web.ps1).
   Markup only: looks are in style.css, behaviour in app.js (player, songs, playlists, sound,
-  settings), convert.js (the "Convert MIDI" card) and converter.js (MIDI -> .stepper).
+  motor test, settings), convert.js (the "Convert MIDI" card) and converter.js (MIDI -> .stepper);
+  timings and drop-down choices in settings.js.
+  Elements marked "advanced-only" are shown in Advanced mode only.
 -->
 <html lang="en">
 <head>
@@ -30,8 +32,9 @@
     <div class="muted" id="playerState">…</div>
     <div id="songTitle"></div>
     <input type="range" id="seekBar" class="seek-bar" min="0" max="1000" value="0" disabled
-           aria-label="Song position: drag to jump">    <div class="row muted times"><span id="timeElapsed">0:00</span><span id="timeTotal">0:00</span></div>
-    <div class="button-row">
+           aria-label="Song position: drag to jump">
+    <div class="row muted times"><span id="timeElapsed">0:00</span><span id="timeTotal">0:00</span></div>
+    <div class="button-row transport">
       <button id="prevButton" class="ghost" title="Previous song" disabled>⏮</button>
       <button id="backButton" class="ghost" title="Back 10 seconds" disabled>-10 s</button>
       <button id="pauseButton" class="ghost" disabled>Pause</button>
@@ -104,7 +107,7 @@
       </div>
       <label for="songFileInput">Add songs: MIDI (.mid) or .stepper</label>
       <input type="file" id="songFileInput" accept=".mid,.midi,.stepper" multiple>
-      <div class="progress-bar" id="uploadBar" hidden><div id="uploadProgress"></div></div>
+      <div class="progress-bar" id="uploadBar" hidden><div></div></div>
     </div>
   </section>
 
@@ -115,7 +118,7 @@
     <button class="ghost gap-above" id="newPlaylistButton">New playlist</button>
     <div id="playlistEditor" class="big-gap-above" hidden>
       <label for="playlistName">Playlist name</label>
-      <input id="playlistName" maxlength="23">
+      <input id="playlistName">
       <div id="playlistSongs" class="gap-above"></div>
       <label for="playlistAddSong">Add a song</label>
       <select id="playlistAddSong"></select>
@@ -132,9 +135,9 @@
     <h2>Convert MIDI</h2>
     <div class="muted" id="convertFileName"></div>
     <label for="convertSongName">Song name</label>
-    <input id="convertSongName" maxlength="23">
-    <div class="row big-gap-above">
-      <b>Instruments</b>
+    <input id="convertSongName">
+    <div class="row heading-row">
+      <h3>Instruments</h3>
       <span class="muted"><a href="#" id="convertSelectAll">all</a> · <a href="#" id="convertSelectNone">none</a></span>
     </div>
     <div id="convertParts"></div>
@@ -195,7 +198,7 @@
     </div>
 
     <!-- Note tester: one note on one motor, to find notes that make the guitar rattle -->
-    <div class="row big-gap-above"><b>Note tester</b></div>
+    <h3>Note tester</h3>
     <div class="muted">Plays one note on one motor with the current sound style. Use ◀ ▶ to walk through the notes, and mark the ones that make the guitar rattle: songs then play them on another motor.</div>
     <div class="two-columns">
       <div>
@@ -220,7 +223,7 @@
     </div>
 
     <!-- Notes each motor avoids (GET/POST /api/motors) -->
-    <div class="row big-gap-above"><b>Notes each motor avoids</b></div>
+    <h3>Notes each motor avoids</h3>
     <div class="muted">While a song plays, such a note goes to another free motor that plays it cleanly (the least used one). MIDI note numbers, 60 = middle C, e.g. <code>41, 44-47</code>. Songs need no new conversion.</div>
     <label class="check gap-above"><input type="checkbox" id="motorAvoidOn"> Move notes away from the motors that avoid them</label>
     <div id="motorAvoidLists"></div>
@@ -267,8 +270,8 @@
       <label for="updateFileInput">Firmware file (.bin)</label>
       <input type="file" id="updateFileInput" accept=".bin">
       <button class="wide" id="updateButton" disabled>Install update</button>
-      <div class="progress-bar" id="updateBar" hidden><div id="updateProgress"></div></div>
-      <div class="gap-above" id="updateNote"><b></b></div>
+      <div class="progress-bar" id="updateBar" hidden><div></div></div>
+      <div class="gap-above strong" id="updateNote"></div>
       <div class="muted gap-above">Updates the Wi-Fi board and this page. Songs, playlists, Wi-Fi and settings are kept. If the upload breaks off or the file is wrong, nothing changes. The motor board (GT2560) is updated over USB.</div>
     </details>
 
@@ -288,14 +291,15 @@
   <button id="loadErrorReload">Reload</button>
 </div>
 
-<!-- Loads the page scripts one after another (settings.js first: the others read SETTINGS).
+<!-- Loads the page scripts one after another (settings.js first: the others read SETTINGS;
+     convert.js after app.js: it uses app.js's helpers).
      On weak Wi-Fi a file sometimes doesn't arrive, or a browser keeps a broken copy: a failed
      file is fetched again, bypassing the cache, before the page gives up and asks for a reload.
      Relative paths: work on the player ("/") and from the local test server alike. -->
 <script>
 (function loadPageScripts() {
   'use strict';
-  const SCRIPTS = ['settings.js', 'converter.js', 'convert.js', 'app.js'];
+  const SCRIPTS = ['settings.js', 'converter.js', 'app.js', 'convert.js'];
   const TRIES_PER_SCRIPT = 3;
   const RETRY_DELAY_MS = 700;
 
