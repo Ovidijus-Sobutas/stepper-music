@@ -2,7 +2,7 @@
 // Pins verified against Marlin pins_GT2560_REV_A.h and the stepper_music project.
 #pragma once
 
-#define FW_VERSION "0.7.0"  // reported in BOOT and VER replies and on the USB log
+#define FW_VERSION "0.9.0"  // reported in BOOT and VER replies and on the USB log
 
 // ---------------------------------------------------------------------------------------------
 // Serial ports and the link to the ESP8266 (protocol: docs/PLAN.md 5.3)
@@ -49,6 +49,11 @@
 #define DEFAULT_MICROSTEPS 16        // [CFG micro] must match the driver STEP_SIZE jumpers (all three fitted = 1/16)
 #define DEFAULT_STEP_SPACING_US 25   // [CFG spacing] push mode: us between the steps of one push
 #define DEFAULT_RAMP_PERIODS 8       // [CFG ramp] push mode soft start, in note periods (0 = off)
+// [CFG accel] even mode start ramp: a motor starting from standstill accelerates (constant rate)
+// and would reach 1000 Hz after this many ms; slower notes are reached sooner, notes below
+// ~150 Hz start directly (0 = off). Without it, high notes (A5 880 Hz, C6 1047 Hz) often stalled
+// from standstill and only rattled, though they ran fine once turning (owner test 2026-11-20).
+#define DEFAULT_START_RAMP_MS 40
 #define DEFAULT_MAX_FULL_STEPS 1500  // [CFG maxfs] stall guard, full steps per second (0 = off)
 #define DEFAULT_RELEASE_MS 400       // [CFG release] a silent motor's driver is switched off after this long
 // [CFG budget] CPU guard, step pulses per second per motor (0 = off). Each step is an interrupt

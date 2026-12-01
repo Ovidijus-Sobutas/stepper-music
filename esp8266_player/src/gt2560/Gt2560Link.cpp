@@ -202,9 +202,10 @@ void Gt2560Link::printPlaybackReply(const link::Frame &frame) {
 // TUNE,seq,mode,level,micro,group,oct,spacing,ramp,maxfs,release,budget
 void Gt2560Link::printTuneReply(const link::Frame &frame) {
   Serial.printf("[CFG] mode=%s group=%s oct=%s level=%s micro=1/%s spacing=%sus ramp=%s maxfs=%s release=%sms "
-                "budget=%s\n",
+                "budget=%s accel=%s\n",
                 frame.field(2), frame.field(5), frame.field(6), frame.field(3), frame.field(4), frame.field(7),
-                frame.field(8), frame.field(9), frame.field(10), frame.field(11));
+                frame.field(8), frame.field(9), frame.field(10), frame.field(11),
+                frame.count > 12 ? frame.field(12) : "-");
 }
 
 // ---------------------------------------------------------------- link tests

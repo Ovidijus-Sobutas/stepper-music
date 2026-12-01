@@ -3,7 +3,7 @@
 #pragma once
 #include <Arduino.h>
 
-#define FW_VERSION "0.13.1"
+#define FW_VERSION "0.18.0"
 
 // ---------------------------------------------------------------- USB
 #define USB_BAUD 115200                 // Serial (USB / CP2102): debug log and test console
@@ -41,6 +41,12 @@ static const char *const MOTOR_NAMES[MOTOR_COUNT] = {"X", "Y", "Z", "E0", "E1"};
 #else
 #error "src/LocalConfig.h is missing: copy .env.example to .env, set the values, run tools/prepare_firmware.ps1"
 #endif
+#ifndef DEFAULT_MOTOR_AVOID  // notes each motor avoids (MOTOR_AVOID in .env; see MotorMap.h)
+#define DEFAULT_MOTOR_AVOID ""
+#endif
+#ifndef DEFAULT_MOTOR_LESS   // motors used only when needed (MOTOR_LESS in .env), e.g. "Y,Z"
+#define DEFAULT_MOTOR_LESS ""
+#endif
 #define WIFI_AP_NAME "MIMIC"            // setup hotspot name (one player per place, so no chip-ID suffix)
 #define WIFI_CREDENTIALS_FILE "/config/wifi.txt"
 #define WIFI_CONNECT_TIMEOUT_MS 30000   // not connected after this -> also open the setup hotspot
@@ -48,7 +54,6 @@ static const char *const MOTOR_NAMES[MOTOR_COUNT] = {"X", "Y", "Z", "E0", "E1"};
 #define WIFI_AP_LINGER_MS 60000         // after connecting, keep the hotspot so the phone sees the result
 #define WIFI_RESET_BUTTON_PIN 0         // NodeMCU "FLASH" button (GPIO0, LOW when pressed)
 #define WIFI_RESET_HOLD_MS 10000        // hold FLASH this long -> forget all networks, open the setup hotspot
-#define UPDATE_CONFIRM_MS 60000         // after a firmware upload: press FLASH within this time to install it
 
 // ---------------------------------------------------------------- sound style defaults
 // Shared by all built-in styles (Sound.cpp); the same values as the GT2560's own defaults.
@@ -58,7 +63,8 @@ static const char *const MOTOR_NAMES[MOTOR_COUNT] = {"X", "Y", "Z", "E0", "E1"};
 #define DEFAULT_RAMP_PERIODS 8          // push mode: soft start over this many note periods
 #define DEFAULT_MAX_FULL_STEPS 1500     // push mode: stall guard, full steps per second (0 = off)
 #define DEFAULT_RELEASE_MS 400          // a silent motor's driver is switched off after this long
-#define DEFAULT_MICROSTEPS 16           // driver STEP_SIZE jumpers (all three fitted = 1/16)
+#define DEFAULT_START_RAMP_MS 40        // start ramp from standstill: ms to reach 1000 Hz (0 = off; GT2560 0.8.0+)
+#define DEFAULT_MICROSTEPS 16          // driver STEP_SIZE jumpers (all three fitted = 1/16)
 
 // ---------------------------------------------------------------- note streaming (Player)
 #define GT_MIN_FREE_SLOTS 2             // stop sending notes when the GT2560 buffer has only this many free slots

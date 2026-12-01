@@ -111,6 +111,13 @@ void WebPortal::begin() {
       r->send(403, "text/plain", REFUSED_MESSAGE);
       return;
     }
+    // While a firmware update arrives, everything else gets a tiny "busy": with ~12 KB of free
+    // memory, the page's status polls next to the upload are a likely cause of the restarts
+    // without the new firmware (2026-11-26).
+    if (update_.receiving() && !r->url().startsWith("/api/update")) {
+      r->send(503, "text/plain", "Updating");
+      return;
+    }
     next();
   });
   registerPageRoutes();
@@ -120,6 +127,7 @@ void WebPortal::begin() {
   registerPlaybackRoutes();
   registerQueueRoutes();
   registerSoundRoutes();
+  registerMotorRoutes();
   registerSongRoutes();
   server.onNotFound([this](AsyncWebServerRequest *r) { handleNotFound(r); });
   server.begin();
@@ -210,6 +218,11 @@ void WebPortal::registerPlaybackRoutes() {
     bool ok = queue_.playSong(r->arg("song").c_str());  // switches songs if one is already playing
     reply(r, ok, ok ? "" : "Unknown song");
   });
+  server.on("/api/seek", HTTP_POST, [this](AsyncWebServerRequest *r) {
+    long ms = r->arg("ms").toInt();
+    bool ok = ms >= 0 && player_.seek((uint32_t)ms);  // restarts the playing song at that point
+    reply(r, ok, ok ? "" : "Nothing playing, or past the end");
+  });
   server.on("/api/pause", HTTP_POST, [this](AsyncWebServerRequest *r) { player_.pause(); reply(r, true, ""); });
   server.on("/api/resume", HTTP_POST, [this](AsyncWebServerRequest *r) { player_.resume(); reply(r, true, ""); });
   server.on("/api/stop", HTTP_POST, [this](AsyncWebServerRequest *r) { queue_.stop(); reply(r, true, ""); });
@@ -230,7 +243,16 @@ void WebPortal::registerPlaybackRoutes() {
       reply(r, false, "Motor must be 0-4 or all");
       return;
     }
-    player_.startMotorTest(motor, 60, 1000);  // middle C for 1 s; stops a playing song first
+    if (motor == -1 && r->arg("together") == "1") motor = Player::ALL_MOTORS_TOGETHER;  // all at once
+    // Optional note (MIDI 0-127, default middle C) and length in ms (default 1 s): the note
+    // tester on the page. The GT2560 cuts tones longer than its TEST_TONE_MAX_MS.
+    long note = r->hasArg("note") ? r->arg("note").toInt() : 60;
+    long ms = r->hasArg("ms") ? r->arg("ms").toInt() : 1000;
+    if (note < 0 || note > 127 || ms < 100 || ms > 10000) {
+      reply(r, false, "Note must be 0-127 and length 100-10000 ms");
+      return;
+    }
+    player_.startMotorTest(motor, (uint8_t)note, (uint16_t)ms);  // stops a playing song first
     reply(r, true, "");
   });
 }
@@ -264,6 +286,51 @@ void WebPortal::registerQueueRoutes() {
     String error;
     bool ok = queue_.deletePlaylist(r->arg("name").c_str(), error);
     reply(r, ok, ok ? "" : error);
+  });
+}
+
+// Notes each motor avoids (MotorMap). GET: {"enabled":true,"motors":[{"name":"X","avoid":"41,44-45"},..]}
+// POST /api/motors?enabled=0|1&X=41,44-45&Y=...&less=Y,Z (each optional; "defaults=1" restores the defaults)
+// POST /api/motors-mark?motor=X&note=64&avoid=0|1 (the note tester's button)
+void WebPortal::registerMotorRoutes() {
+  server.on("/api/motors", HTTP_GET, [this](AsyncWebServerRequest *r) {
+    MotorMap &motors = player_.motors();
+    String j = "{\"enabled\":" + jsonBool(motors.enabled()) + ",\"motors\":[";
+    for (uint8_t m = 0; m < MOTOR_COUNT; m++) {
+      if (m) j += ',';
+      j += "{\"name\":\"" + String(MOTOR_NAMES[m]) + "\",\"avoid\":\"" + motors.listText(m) +
+           "\",\"less\":" + jsonBool(motors.usedLess(m)) + "}";
+    }
+    j += "]}";
+    r->send(200, "application/json", j);
+  });
+  server.on("/api/motors", HTTP_POST, [this](AsyncWebServerRequest *r) {
+    MotorMap &motors = player_.motors();
+    String error;
+    if (r->hasArg("defaults")) {
+      reply(r, motors.resetToDefaults(), "");
+      return;
+    }
+    for (uint8_t m = 0; m < MOTOR_COUNT; m++) {
+      if (!r->hasArg(MOTOR_NAMES[m])) continue;
+      if (!motors.setList(m, r->arg(MOTOR_NAMES[m]), error)) {
+        reply(r, false, String(MOTOR_NAMES[m]) + ": " + error);
+        return;
+      }
+    }
+    if (r->hasArg("less") && !motors.setLess(r->arg("less"), error)) {
+      reply(r, false, error);
+      return;
+    }
+    if (r->hasArg("enabled")) motors.setEnabled(r->arg("enabled") == "1");
+    reply(r, true, "");
+  });
+  server.on("/api/motors-mark", HTTP_POST, [this](AsyncWebServerRequest *r) {
+    int motor = MotorMap::motorIndex(r->arg("motor"));
+    long note = r->arg("note").toInt();
+    bool ok = motor >= 0 && r->hasArg("note") && note >= 0 && note <= 127 &&
+              player_.motors().mark(motor, (uint8_t)note, r->arg("avoid") != "0");
+    reply(r, ok, ok ? "" : "motor= and note= (0-127) expected");
   });
 }
 
@@ -319,14 +386,14 @@ void WebPortal::registerSongRoutes() {
     // Writing ~120 KB takes a moment, so it happens in the main loop and the answer goes out now.
     // (The async server answers 501 by itself if a handler returns without replying.)
     restoreDemosPending_ = true;
-    reply(r, true, "Restoring the demo songs…");
+    reply(r, true, "Restoring the built-in songs…");
   });
 }
 
 // ---------------------------------------------------------------- deferred work (main loop)
 
 void WebPortal::poll() {
-  if (update_.poll()) {  // FLASH pressed: the new firmware is installed, restart into it
+  if (update_.poll()) {  // a firmware update was installed: restart into it
     queue_.stop();
     restartAtMs_ = millis() + RESTART_DELAY_MS;
   }
@@ -390,7 +457,8 @@ void WebPortal::handleStatus(AsyncWebServerRequest *request) {
   j += mode;
   j += "\",\"song\":\"" + jsonEscape(playing ? player_.songName() : "");
   j += "\",\"paused\":" + jsonBool(player_.paused());
-  j += ",\"t\":" + String(playing ? gt_.gtSongMs() : 0);
+  j += ",\"t\":" + String(player_.positionMs());
+  j += ",\"moved\":" + String(playing ? player_.motors().moved() : 0);  // notes given to another motor
   j += ",\"len\":" + String(playing ? player_.lengthMs() : 0);
   j += ",\"level\":" + String(player_.level());
   j += ",\"style\":\"" + String(sound_.styleName()) + "\"";
@@ -419,10 +487,7 @@ void WebPortal::handleStatus(AsyncWebServerRequest *request) {
     if (i) j += ",";
     j += tenths == Gt2560Link::NO_TEMPERATURE ? String("null") : String(tenths / 10.0f, 1);
   }
-  j += "]";
-  // Firmware update: seconds left to press FLASH (0 = not waiting), and the last result
-  j += ",\"update\":" + String(update_.secondsLeft());
-  j += ",\"updateMsg\":\"" + jsonEscape(update_.lastResult()) + "\"}";
+  j += "]}";
   request->send(200, "application/json", j);
 }
 
@@ -445,7 +510,8 @@ void WebPortal::handleSound(AsyncWebServerRequest *request) {
   j = "{\"style\":\"" + String(sound_.styleId()) + "\",\"s\":{";
   j += "\"mode\":" + String(s.mode) + ",\"group\":" + String(s.group) + ",\"oct\":" + String(s.octave);
   j += ",\"level\":" + String(s.level) + ",\"spacing\":" + String(s.stepSpacingUs) + ",\"ramp\":" + String(s.rampPeriods);
-  j += ",\"maxfs\":" + String(s.maxFullSteps) + ",\"release\":" + String(s.releaseMs) + ",\"micro\":" + String(s.microsteps);
+  j += ",\"maxfs\":" + String(s.maxFullSteps) + ",\"release\":" + String(s.releaseMs);
+  j += ",\"accel\":" + String(s.startRampMs) + ",\"micro\":" + String(s.microsteps);
   j += "},\"styles\":[";
   size_t styleCount;
   const SoundStyle *styles = Sound::styles(styleCount);
@@ -489,7 +555,9 @@ void WebPortal::handleInfo(AsyncWebServerRequest *request) {
   j += ",\"heap\":" + String(ESP.getFreeHeap()) + ",\"block\":" + String(ESP.getMaxFreeBlockSize());
   j += ",\"used\":" + String(library_.usedBytes()) + ",\"total\":" + String(library_.totalBytes());
   j += ",\"songs\":" + String(library_.count()) + ",\"playlists\":" + String(queue_.playlists().size());
-  j += ",\"reset\":\"" + jsonEscape(ESP.getResetReason()) + "\",\"ap\":\"" + String(wifi_.apName());
+  // resetInfo: details of the last restart (exception cause and address after a crash)
+  j += ",\"reset\":\"" + jsonEscape(ESP.getResetReason()) + "\",\"resetInfo\":\"" + jsonEscape(ESP.getResetInfo());
+  j += "\",\"ap\":\"" + String(wifi_.apName());
   j += "\",\"host\":\"" MDNS_NAME ".local\",\"core\":\"" + jsonEscape(ESP.getCoreVersion()) + "\"}";
   request->send(200, "application/json", j);
 }
@@ -565,8 +633,8 @@ void WebPortal::handleUploadDone(AsyncWebServerRequest *request) {
 // ---------------------------------------------------------------- firmware update
 
 // Called for every chunk of an uploaded firmware file (see system/FirmwareUpdate.h). The file is
-// written next to the running firmware; it is installed only when someone then presses FLASH on
-// the NodeMCU. A broken upload or a wrong file changes nothing.
+// written next to the running firmware and installed once it arrived complete and checked out;
+// then MIMIC restarts (poll). A broken upload or a wrong file changes nothing.
 void WebPortal::handleUpdateChunk(AsyncWebServerRequest *request, const String &fileName, size_t index,
                                   uint8_t *data, size_t length, bool final) {
   if (index == 0) {
@@ -585,7 +653,9 @@ void WebPortal::handleUpdateChunk(AsyncWebServerRequest *request, const String &
         updateOwner_ = nullptr;
       }
     });
-    if (!update_.begin(updateError_)) return;
+    // ?size= the file size in bytes (the page and tools send it): only a complete upload installs
+    size_t expected = request->hasParam("size") ? (size_t)request->getParam("size")->value().toInt() : 0;
+    if (!update_.begin(expected, updateError_)) return;
     Serial.printf("[UPDATE] file %s\n", fileName.c_str());
   }
   if (request != updateOwner_ || updateError_.length()) return;
@@ -605,7 +675,7 @@ void WebPortal::handleUpdateDone(AsyncWebServerRequest *request) {
     reply(request, false, updateError_.length() ? updateError_ : String("The file did not arrive completely"));
     return;
   }
-  reply(request, true, "Uploaded. Now press the FLASH button on MIMIC to install it.");
+  reply(request, true, "Updated. MIMIC restarts now; the page reloads by itself.");
 }
 
 // Captive portal: on the setup hotspot every unknown address (phone connectivity checks

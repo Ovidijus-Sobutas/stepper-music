@@ -74,19 +74,23 @@ settings are kept.
 
    It writes `build\mimic-esp-<version>.bin` (about 600 KB; the version is `FW_VERSION` in
    `esp8266_player/src/config.h`: raise it, so you can see that the update arrived).
-2. **Upload it:** on MIMIC's page, **Settings → Firmware update**, choose the `.bin` file,
-   **Install update**. The music must be stopped. The upload takes 10–60 s on weak Wi-Fi.
-3. **Confirm at the guitar:** the page and the screen then say *"Press the FLASH button"*.
-   **Press the FLASH button** on the NodeMCU (right button next to its USB socket) **within
-   60 seconds**. MIMIC installs the update and restarts, and the page reloads itself when MIMIC
-   is back. The new version is shown in the same section ("Installed: Wi-Fi board …").
-   Without the press, the update is dropped after 60 s and nothing changes.
+2. **Install it:** on MIMIC's page, **Settings → Firmware update**, choose the `.bin` file,
+   **Install update**. The music must be stopped. The upload takes 10–60 s on weak Wi-Fi; MIMIC
+   then installs it and restarts, and the page reloads itself when MIMIC is back. The new
+   version is shown in the same section ("Installed: Wi-Fi board …").
 
 **Safe by design:** the new firmware is written next to the running one and only switched to
-when it arrived complete, checked out and the FLASH button was pressed. A broken upload (Wi-Fi
-drop, page closed), a wrong file (a song, the GT2560's firmware) or a missing button press
-changes nothing. The `.bin` can also be sent to whoever has MIMIC, who uploads it from a phone
-and presses FLASH.
+when it arrived complete and checked out. A broken upload (Wi-Fi drop, page closed) or a wrong
+file (a song, the GT2560's firmware) changes nothing. The `.bin` can also be sent to whoever has
+MIMIC, who installs it from a phone.
+
+**If an update fails** (the upload breaks off, or MIMIC restarts with the old version): restart
+MIMIC first (**Settings → Restart player**), so it has the most free memory, then try again.
+Weak Wi-Fi makes uploads break off more often. Since 0.15.1 MIMIC only installs a file that
+arrived complete (the page sends its size), and while an update arrives it answers every other
+request (e.g. other open MIMIC pages) with a short "busy", so the upload gets the memory.
+
+From a script: `curl -X POST -H "X-MIMIC: 1" -F "firmware=@build\mimic-esp-<version>.bin" "http://<MIMIC's IP>/api/update?size=<file size in bytes>"`.
 
 **Not over Wi-Fi:** the **GT2560** (motor board): its bootloader only listens on its USB port.
 Changes in `gt2560_engine/` still need [a USB upload](#uploading-the-firmware). The very first
@@ -104,9 +108,8 @@ MIMIC is meant for a home network. What protects it:
   commands through that browser. API requests must also be addressed to MIMIC's own name or IP
   (`mimic.local`, `mimic`, router names like `mimic.lan`, its IP, `192.168.4.1`), which stops
   websites that point their own name at MIMIC's IP. Anything else is answered with 403.
-- **Updates need the FLASH button:** someone who can reach MIMIC can upload a file, but it is
-  only installed after a press on the FLASH button at the guitar.
-- **No login:** anyone on the same Wi-Fi can use the page (play, delete songs, change settings).
+- **No login:** anyone on the same Wi-Fi can use the page (play, delete songs, change settings,
+  install a firmware update).
   That is the usual trade-off for a home device: whoever is on the Wi-Fi was let in.
 - The setup hotspot is protected by its password (`WIFI_AP_PASSWORD` in `.env`, shown on the
   screen); saved Wi-Fi passwords are never sent out by the API.
@@ -132,11 +135,22 @@ lost: songs, playlists, Wi-Fi networks, the sound style and the light setting ar
 
 The songs a factory reset brings back are built into the ESP firmware:
 
-- **Demo songs:** public-domain MIDI files in [`songs/demos/`](../songs/demos). To change them,
-  run `tools\convert_demos.ps1` (MIDI → `.stepper` with the page's own converter), then
-  `tools\build_demos.ps1` (packs them into `esp8266_player/src/music/EmbeddedSongs.cpp`). See
+- **Demo songs:** public-domain MIDI files in [`songs/demos/`](../songs/demos), packed into
+  `esp8266_player/src/music/EmbeddedSongs.cpp` (in git). See
   [songs/demos/README.md](../songs/demos/README.md).
-- **Your own songs** go in `songs/private/`, which git ignores, so they stay out of the repo.
+- **Your own songs:** every `.mid` / `.midi` below `songs/private/` (sub-folders too), which git
+  ignores. They are packed into `esp8266_player/src/music/PrivateSongs.cpp`, which git also
+  ignores, so they never reach the repository. Without that file (a fresh clone) the firmware
+  has the demos only (`PrivateSongsFallback.cpp`).
+
+To change them: `tools\convert_demos.ps1` (MIDI → `.stepper` with the page's own converter and
+its default settings, including the note range C2–F#6; your songs land in
+`songs/private/built-in/`), then `tools\build_demos.ps1` (packs both sets), then build the
+firmware. On MIMIC, **Songs → Restore built-in songs** (Advanced) copies the new versions into
+the song list; a factory reset does too.
+
+Space: the firmware may be at most 1 MB. With the 11 demos and 20 own songs (~0.5 MB of songs)
+it is ~963 KB, so only a few more songs fit; long songs (thousands of notes) take the most.
 
 ## Folder layout
 

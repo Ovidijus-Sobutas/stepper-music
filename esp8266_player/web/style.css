@@ -77,6 +77,33 @@ h1 {
   font-weight: 600;
 }
 
+/* Basic / Advanced: everything marked advanced-only is hidden in basic (listening) mode */
+body:not(.advanced) .advanced-only {
+  display: none;
+}
+
+.mode-switch {
+  display: flex;
+  margin: -6px 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.mode-switch button {
+  flex: 1;
+  padding: 8px;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.mode-switch button.selected {
+  background: var(--accent);
+  color: #fff;
+}
+
 .live-dot {
   display: inline-block;
   width: 10px;
@@ -238,12 +265,37 @@ select {
   font-size: 16px;
 }
 
+label.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+}
+
+label.check input {
+  width: auto;
+}
+
 input[type=range] {
   width: 100%;
   accent-color: var(--accent);
 }
 
-/* ---------- progress bars (song position, upload) ---------- */
+/* ---------- song position (drag to jump) ---------- */
+
+.seek-bar {
+  width: 100%;
+  margin: 10px 0 6px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.seek-bar:disabled {
+  cursor: default;
+  opacity: .5;
+}
+
+/* ---------- progress bars (upload) ---------- */
 
 .progress-bar {
   height: 8px;
@@ -397,6 +449,21 @@ h2.no-gap {
 
 .motor-grid button {
   padding: 10px;
+}
+
+/* Note tester: ◀ [note list] ▶ */
+.tester-note-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.tester-note-row select {
+  flex: 1;
+}
+
+.tester-note-row button {
+  padding: 10px 16px;
 }
 
 /* ---------- pop-up message at the bottom ---------- */

@@ -2,12 +2,12 @@
 #include <LittleFS.h>
 #include <algorithm>
 
-static const char PLAYLIST_DIR[] = "/playlists";
+static const char *const PLAYLIST_DIR = SongLibrary::PLAYLIST_DIR;
 static const char SETTINGS_FILE[] = "/config/queue.txt";
 static const uint8_t MAX_REST_SECONDS = 60;
 static const size_t MAX_PLAYLIST_SONGS = 200;
 
-static String playlistPath(const char *name) { return String(PLAYLIST_DIR) + "/" + name + ".txt"; }
+static String playlistPath(const char *name) { return SongLibrary::playlistPath(name); }
 
 // ---------------------------------------------------------------- settings
 

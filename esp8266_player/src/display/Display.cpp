@@ -47,17 +47,13 @@ void Display::showBoot() {
 // The layout (screen, song, pause, connection, level, messages...) gets a full redraw when it
 // changes. During a song the progress (time and bar) changes every second; then only tile rows
 // 2-4 are sent, which is much quicker than the whole screen.
-void Display::update(const Player &player, const Gt2560Link &gt, const WifiManager &wifi, const Queue &queue,
-                     const FirmwareUpdate &update) {
+void Display::update(const Player &player, const Gt2560Link &gt, const WifiManager &wifi, const Queue &queue) {
   uint32_t now = millis();
   if (now - lastDrawMs_ < DISPLAY_REFRESH_MS) return;
 
   int resetCountdown = wifi.resetCountdown();
-  // A firmware update waiting for the FLASH button comes before everything else.
-  int updateSeconds = update.waiting() ? (int)update.secondsLeft() : -1;
-  Screen screen = updateSeconds >= 0 ? Screen::UPDATE_CONFIRM : chooseScreen(resetCountdown, player, wifi, queue);
+  Screen screen = chooseScreen(resetCountdown, player, wifi, queue);
   uint32_t layout = layoutSignature(screen, resetCountdown, player, gt, wifi, queue);
-  layout = hashAdd(layout, &updateSeconds, sizeof(updateSeconds));
   uint32_t progress = screen == Screen::SONG ? progressSignature(player, gt) : 0;
 
   bool fullRedraw = layout != layoutSignature_;
@@ -70,8 +66,7 @@ void Display::update(const Player &player, const Gt2560Link &gt, const WifiManag
 
   uint32_t startUs = micros();
   oled.clearBuffer();
-  if (screen == Screen::UPDATE_CONFIRM) drawUpdateConfirm(updateSeconds);
-  else draw(screen, resetCountdown, player, gt, wifi, queue);
+  draw(screen, resetCountdown, player, gt, wifi, queue);
   if (fullRedraw) oled.sendBuffer();
   else oled.updateDisplayArea(0, 2, 16, 3);  // tile columns 0-15, rows 2-4 (y 16..39)
   reportDrawTime(fullRedraw, micros() - startUs);
@@ -225,17 +220,6 @@ void Display::drawResetCountdown(int seconds) {
   oled.drawStr(0, 62, "Release to cancel");
 }
 
-void Display::drawUpdateConfirm(int seconds) {
-  char line[32];
-  drawHeader("FIRMWARE UPDATE");
-  oled.drawStr(0, 30, "Install it? Press");
-  oled.setFont(u8g2_font_7x14B_tf);
-  oled.drawStr(0, 47, "FLASH button");
-  oled.setFont(u8g2_font_6x13B_tf);
-  snprintf(line, sizeof(line), "Cancelled in %d s", seconds);
-  oled.drawStr(0, 62, line);
-}
-
 void Display::drawSong(const Player &player, const Gt2560Link &gt, const Queue &queue) {
   char line[32], elapsed[8], total[8];
 
@@ -252,7 +236,7 @@ void Display::drawSong(const Player &player, const Gt2560Link &gt, const Queue &
   oled.drawHLine(0, 15, 128);
   oled.setFont(u8g2_font_6x13B_tf);
 
-  uint32_t songMs = gt.gtSongMs();
+  uint32_t songMs = player.positionMs();
   uint32_t lengthMs = player.lengthMs() ? player.lengthMs() : 1;
   if (songMs > lengthMs) songMs = lengthMs;
 

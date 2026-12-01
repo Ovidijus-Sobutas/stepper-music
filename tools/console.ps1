@@ -13,7 +13,7 @@
 
 .PARAMETER Steps
   One or more steps, each "command|seconds[|stop-regex]":
-    command     a line for the ESP console, e.g. "play harry", "test all", "stat"
+    command     a line for the ESP console, e.g. "play Fur Elise", "test all", "stat"
     seconds     how long to collect output at most
     stop-regex  optional; stop waiting as soon as the ESP's output matches it
                 (the rest after the second "|" is the regex, so it may itself contain "|")
@@ -29,7 +29,7 @@
   is captured too.
 
 .EXAMPLE
-  .\tools\console.ps1 -Steps "test all|8|motor test done", "play harry|45|finished|stopped"
+  .\tools\console.ps1 -Steps "test all|8|motor test done", "play Ode to Joy|45|finished|stopped"
 #>
 param(
   [string[]]$Steps,

@@ -31,19 +31,43 @@ struct Channel {
   uint8_t pulsesPerStep;     // step pulses sent together per interrupt (even mode "grain")
   volatile uint8_t *stepPort;
   uint8_t stepPinMask;
+  // Even mode start ramp: a motor starting from standstill accelerates at a constant rate up to
+  // the note's speed instead of jumping straight to it (high notes stalled from standstill and
+  // only rattled). periodTicks is then the current, slower full-step period.
+  uint16_t targetPeriodTicks;   // the note's full-step period
+  uint16_t targetSpacingTicks;
+  uint16_t rampStepCount;       // full steps since the ramp started; 0 = no ramp running
 };
 
 static Channel channels[NUM_MOTORS];
 static uint16_t notePeriodTicks[MIDI_NOTE_COUNT];
 static ToneSettings settings = {DEFAULT_TONE_MODE, DEFAULT_LEVEL,         DEFAULT_MICROSTEPS,
                                 DEFAULT_STEP_SPACING_US, DEFAULT_RAMP_PERIODS, DEFAULT_MAX_FULL_STEPS,
-                                DEFAULT_STEP_BUDGET,     DEFAULT_GROUP,     DEFAULT_OCTAVE};
+                                DEFAULT_STEP_BUDGET,     DEFAULT_GROUP,     DEFAULT_OCTAVE,
+                                DEFAULT_START_RAMP_MS};
 static volatile uint16_t lateSteps = 0;  // steps dropped because the CPU was behind
 
 // Size of the next push: grows linearly from 1 to pushTarget during the soft start.
 static inline uint8_t currentPushSize(const Channel &c) {
   if (!c.rampLeft || !c.rampTotal) return c.pushTarget;
   return 1 + (uint16_t)(c.pushTarget - 1) * (c.rampTotal - c.rampLeft) / c.rampTotal;
+}
+
+// Even mode start ramp, once per full step: the next full-step period for constant acceleration
+// (c_n = c_(n-1) - 2 c_(n-1) / (4n + 1), D. Austin's stepper ramp), until the note's own period
+// is reached. One 32-bit division per full step (~1000 per second at most).
+static inline void advanceStartRamp(Channel &c) {
+  uint16_t n = c.rampStepCount++;
+  uint16_t next = c.periodTicks - (uint16_t)((2UL * c.periodTicks) / (4UL * n + 1));
+  if (next <= c.targetPeriodTicks || c.rampStepCount == 0) {  // at speed (or the counter wrapped)
+    c.periodTicks = c.targetPeriodTicks;
+    c.stepSpacingTicks = c.targetSpacingTicks;
+    c.rampStepCount = 0;
+  } else {
+    c.periodTicks = next;
+    c.stepSpacingTicks = next / c.pushTarget;
+    if (c.stepSpacingTicks < MIN_AHEAD_TICKS) c.stepSpacingTicks = MIN_AHEAD_TICKS;
+  }
 }
 
 // Schedule the compare for time t, but never in the past (a late interrupt would otherwise
@@ -79,6 +103,7 @@ static inline void serviceChannel(uint8_t motor) {
   // Push done: the next one starts one note period after this one started.
   c.pushStartTicks += c.periodTicks;
   if (c.rampLeft) c.rampLeft--;
+  if (c.rampStepCount) advanceStartRamp(c);
   c.stepsLeft = currentPushSize(c);
   scheduleStepAt(motor, c.pushStartTicks);
 }
@@ -188,10 +213,30 @@ void toneStart(uint8_t motor, uint8_t note) {
     target = pushSizeFor(period, spacing);
   }
 
+  // Even mode, from standstill: the first full-step period for the start ramp (0 = start at
+  // speed). With acceleration a (full steps/s^2) the first step takes 0.676 * sqrt(2 / a) s
+  // (Austin's first-step correction). a reaches 1000 Hz in startRampMs: a = 1e6 / startRampMs.
+  uint16_t rampStartPeriod = 0;
+  if (even && settings.startRampMs) {
+    float first = 0.676f * TICKS_PER_SECOND * sqrtf(2.0f * settings.startRampMs / 1000000.0f);
+    if (first > period) rampStartPeriod = (uint16_t)min(first, 65000.0f);
+  }
+
   noInterrupts();
   bool wasActive = c.active;
-  c.periodTicks = period;
-  c.stepSpacingTicks = spacing;
+  c.targetPeriodTicks = period;
+  c.targetSpacingTicks = spacing;
+  if (wasActive && c.rampStepCount && c.periodTicks > period) {
+    // Still accelerating towards a note: keep ramping, now towards the new one.
+  } else if (!wasActive && rampStartPeriod) {
+    c.periodTicks = rampStartPeriod;
+    c.stepSpacingTicks = rampStartPeriod / target;
+    c.rampStepCount = 1;
+  } else {
+    c.periodTicks = period;
+    c.stepSpacingTicks = spacing;
+    c.rampStepCount = 0;
+  }
   c.pushTarget = target;
   c.pulsesPerStep = group;
   if (!wasActive) {

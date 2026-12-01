@@ -7,7 +7,7 @@ static const char SOUND_FILE[] = "/config/sound.txt";
 // A continuous-rotation style; the push settings only matter in push mode.
 #define EVEN_STYLE(group, octave)                                                                        \
   {0, group, octave, DEFAULT_LEVEL, DEFAULT_STEP_SPACING_US, DEFAULT_RAMP_PERIODS, DEFAULT_MAX_FULL_STEPS, \
-   DEFAULT_RELEASE_MS, DEFAULT_MICROSTEPS}
+   DEFAULT_RELEASE_MS, DEFAULT_START_RAMP_MS, DEFAULT_MICROSTEPS}
 
 // Only continuous-rotation styles with groups of 1-4: bursts (push, classic) and groups of 8/16
 // move the rotor in jerks and sounded like grinding gears (user test 2026-10-02). In continuous
@@ -26,9 +26,10 @@ static const SoundStyle STYLES[] = {
 static const size_t STYLE_COUNT = sizeof(STYLES) / sizeof(STYLES[0]);
 
 // Index = bit in unsentMask_ and the order they are sent in: "mode" first so the rest applies to
-// the right mode. "micro" is last: it describes the hardware, not the style.
-static const char *const SETTING_KEYS[] = {"mode", "group", "oct", "level", "spacing", "ramp", "maxfs", "release", "micro"};
-static const uint8_t MICRO_INDEX = 8;
+// the right mode. "accel" and "micro" come last: device settings, not part of a style.
+static const char *const SETTING_KEYS[] = {"mode", "group", "oct", "level", "spacing", "ramp", "maxfs", "release",
+                                           "accel", "micro"};
+static const uint8_t FIRST_DEVICE_INDEX = 8;  // settings from here on are not part of a style
 
 static long settingValue(const SoundSettings &settings, uint8_t index) {
   switch (index) {
@@ -40,6 +41,7 @@ static long settingValue(const SoundSettings &settings, uint8_t index) {
     case 5: return settings.rampPeriods;
     case 6: return settings.maxFullSteps;
     case 7: return settings.releaseMs;
+    case 8: return settings.startRampMs;
     default: return settings.microsteps;
   }
 }
@@ -72,9 +74,12 @@ bool Sound::applyStyle(const char *id) {
   for (const SoundStyle &style : STYLES) {
     if (strcmp(style.id, id)) continue;
     SoundSettings before = settings_;
-    uint8_t microsteps = settings_.microsteps;  // microstepping follows the jumpers, not the style
+    // Device settings stay: microstepping follows the jumpers, the start ramp the motors.
+    uint8_t microsteps = settings_.microsteps;
+    uint8_t startRampMs = settings_.startRampMs;
     settings_ = style.settings;
     settings_.microsteps = microsteps;
+    settings_.startRampMs = startRampMs;
     strlcpy(styleId_, style.id, sizeof(styleId_));
     markChanged(before);
     save();
@@ -95,23 +100,24 @@ bool Sound::set(const char *key, long value, String &error) {
   else if (!strcmp(key, "ramp") && value >= 0 && value <= 50) settings_.rampPeriods = value;
   else if (!strcmp(key, "maxfs") && value >= 0 && value <= 20000) settings_.maxFullSteps = value;
   else if (!strcmp(key, "release") && value >= 0 && value <= 60000) settings_.releaseMs = value;
+  else if (!strcmp(key, "accel") && value >= 0 && value <= 250) settings_.startRampMs = value;
   else if (!strcmp(key, "micro") && isPowerOfTwoUpTo(value, 16)) settings_.microsteps = value;
   else {
     error = String("Invalid value for ") + key;
     return false;
   }
-  if (strcmp(key, "micro")) updateStyleId();  // micro describes the hardware; it does not make the style custom
+  if (strcmp(key, "micro") && strcmp(key, "accel")) updateStyleId();  // device settings never make it custom
   markChanged(before);
   if (!loading_) save();
   return true;
 }
 
-// The built-in style these settings equal (ignoring micro), or "custom".
+// The built-in style these settings equal (ignoring the device settings), or "custom".
 void Sound::updateStyleId() {
   const char *match = "custom";
   for (const SoundStyle &style : STYLES) {
     bool same = true;
-    for (uint8_t i = 0; i < MICRO_INDEX && same; i++) same = settingValue(style.settings, i) == settingValue(settings_, i);
+    for (uint8_t i = 0; i < FIRST_DEVICE_INDEX && same; i++) same = settingValue(style.settings, i) == settingValue(settings_, i);
     if (same) {
       match = style.id;
       break;

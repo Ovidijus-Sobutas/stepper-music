@@ -137,6 +137,7 @@ static void applyDefaultPreset(ToneSettings &s) {
   s.mode = DEFAULT_TONE_MODE; s.spacingUs = DEFAULT_STEP_SPACING_US; s.rampPeriods = DEFAULT_RAMP_PERIODS;
   s.maxFullSteps = DEFAULT_MAX_FULL_STEPS; s.microsteps = DEFAULT_MICROSTEPS;
   s.stepBudget = DEFAULT_STEP_BUDGET; s.group = DEFAULT_GROUP; s.octave = DEFAULT_OCTAVE;
+  s.startRampMs = DEFAULT_START_RAMP_MS;
   engine::setReleaseMs(DEFAULT_RELEASE_MS);
 }
 
@@ -150,6 +151,7 @@ static ConfigResult applyConfig(const char *key, const char *valueText) {
   else if (!strcmp(key, "oct")) s.octave = constrain(signedValue, -2L, 2L);
   else if (!strcmp(key, "spacing")) s.spacingUs = constrain(v, 12UL, 2000UL);
   else if (!strcmp(key, "ramp")) s.rampPeriods = constrain(v, 0UL, 50UL);
+  else if (!strcmp(key, "accel")) s.startRampMs = constrain(v, 0UL, 250UL);
   else if (!strcmp(key, "maxfs")) s.maxFullSteps = constrain(v, 0UL, 20000UL);
   else if (!strcmp(key, "budget")) s.stepBudget = constrain(v, 0UL, 40000UL);
   else if (!strcmp(key, "micro")) s.microsteps = isValidMicrostepCount(v) ? v : s.microsteps;
@@ -172,15 +174,16 @@ static void logToneSettings(const ToneSettings &s) {
   Serial.print(F(" micro=")); Serial.print(s.microsteps);
   Serial.print(F(" spacing=")); Serial.print(s.spacingUs);
   Serial.print(F("us ramp=")); Serial.print(s.rampPeriods);
+  Serial.print(F(" accel=")); Serial.print(s.startRampMs);
   Serial.print(F(" maxfs=")); Serial.print(s.maxFullSteps);
   Serial.print(F(" release=")); Serial.print(engine::getReleaseMs());
   Serial.print(F("ms budget=")); Serial.println(s.stepBudget);
 }
 
 static void sendTuneReply(uint8_t seq, const ToneSettings &s) {
-  sendFormatted("TUNE,%u,%s,%u,%u,%u,%d,%u,%u,%u,%u,%u", seq, s.mode == TONE_EVEN ? "even" : "push", s.level,
+  sendFormatted("TUNE,%u,%s,%u,%u,%u,%d,%u,%u,%u,%u,%u,%u", seq, s.mode == TONE_EVEN ? "even" : "push", s.level,
                 s.microsteps, s.group, s.octave, s.spacingUs, s.rampPeriods, s.maxFullSteps,
-                engine::getReleaseMs(), s.stepBudget);
+                engine::getReleaseMs(), s.stepBudget, s.startRampMs);
 }
 
 static void handleConfig(const link::Frame &f, uint8_t seq) {
@@ -227,7 +230,7 @@ static void handleCommand(const link::Frame &f, uint8_t seq) {
       replyOkOrStateError(seq, true);
     }
   }
-  else if (f.is("TEST")) {  // TEST,seq,motor,note,ms
+  else if (f.is("TEST")) {  // TEST,seq,motor,note,ms (motor 5 = all motors at once)
     replyOkOrStateError(seq, engine::playTestTone((uint8_t)fieldAsUint(f, 2), (uint8_t)fieldAsUint(f, 3),
                                                   (uint16_t)fieldAsUint(f, 4)));
   } else sendFormatted("ERR,%u,UNKNOWN", seq);

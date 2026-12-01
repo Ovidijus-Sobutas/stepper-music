@@ -31,8 +31,6 @@ public:
   String ip() const;
   int rssi() const;
   int resetCountdown() const;  // seconds left while FLASH is held, -1 otherwise
-  // Off while a firmware update waits for FLASH (the button confirms the update then).
-  void setResetButtonEnabled(bool enabled) { resetButtonEnabled_ = enabled; }
 
   uint8_t networkCount() const { return networkCount_; }
   const char *networkName(uint8_t i) const { return i < networkCount_ ? networks_[i].ssid : ""; }
@@ -78,6 +76,5 @@ private:
 
   bool buttonHeld_ = false;
   bool resetDone_ = false;  // this press already reset: wait for the release
-  bool resetButtonEnabled_ = true;
   uint32_t buttonSinceMs_ = 0;
 };

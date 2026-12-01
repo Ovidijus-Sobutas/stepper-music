@@ -38,6 +38,12 @@
       transpose: Number(byId('convertTranspose').value),
       low: low >= 0 ? low : null,
       high: low >= 0 ? high : null,
+      maxVoices: Number(byId('convertVoices').value),
+      dropDoublings: Number(byId('convertDoubles').value) >= 0,
+      doublingMinMs: Number(byId('convertDoubles').value),
+      trimStart: SETTINGS.convert.trimStart,
+      dropUnisons: SETTINGS.convert.dropUnisons,
+      repeatGapMs: SETTINGS.convert.repeatGapMs,
     };
   }
 
@@ -82,6 +88,9 @@
     byId('convertSummary').textContent = hasNotes
       ? `${summary.notes} notes · ${formatTime(summary.lengthMs)} · up to ${stats.maxAtOnce || 1} at once`
         + (stats.stolen ? ` · ${stats.stolen} notes cut short (more than 5 at once)` : ' · fits the 5 motors')
+        + (stats.voicesDropped ? ` · ${stats.voicesDropped} extra voices left out` : '')
+      + (stats.doublingsDropped ? ` · ${stats.doublingsDropped} doubled notes skipped` : '')
+        + (stats.trimmedStartMs ? ` · ${(stats.trimmedStartMs / 1000).toFixed(1)} s silent start cut` : '')
         + ` · per motor: ${summary.perMotor.join(' / ')}`
       : 'No notes selected.';
     byId('convertAddButton').disabled = !hasNotes;
@@ -206,7 +215,7 @@
   };
 
   // This script is loaded at the end of <body>, so the card's elements already exist.
-  ['convertMotorMode', 'convertSpeed', 'convertTranspose', 'convertRange'].forEach(id => {
+  ['convertMotorMode', 'convertSpeed', 'convertTranspose', 'convertRange', 'convertVoices', 'convertDoubles'].forEach(id => {
     byId(id).onchange = updatePreview;
   });
   byId('convertSpeed').oninput = () => {  // live percentage while dragging; converts on release

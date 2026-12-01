@@ -231,11 +231,6 @@ void WifiManager::poll() {
 
 // FLASH button held for WIFI_RESET_HOLD_MS -> erase all saved networks (once per press).
 void WifiManager::pollResetButton(uint32_t now) {
-  if (!resetButtonEnabled_) {  // a firmware update waits for FLASH: this press is not a Wi-Fi reset
-    buttonHeld_ = false;
-    resetDone_ = true;  // and the press must be released before a new one counts
-    return;
-  }
   bool pressed = digitalRead(WIFI_RESET_BUTTON_PIN) == LOW;
   if (pressed && !buttonHeld_) {
     buttonHeld_ = true;

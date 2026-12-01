@@ -141,13 +141,16 @@ bool setSongEnd(uint32_t endMs) {
 
 bool playTestTone(uint8_t motor, uint8_t note, uint16_t ms) {
   if (engineState != EngineState::IDLE && engineState != EngineState::DONE) return false;
-  if (motor >= NUM_MOTORS || note > 127) return false;
+  if (motor > TEST_ALL_MOTORS || note > 127) return false;  // TEST_ALL_MOTORS: every motor at once
   finishTestTone();
   testToneActive = true;
   testToneMotor = motor;
   testToneEndMillis = millis() + min(ms, (uint16_t)TEST_TONE_MAX_MS);
-  enableMotor(motor);
-  toneStart(motor, note);
+  for (uint8_t m = 0; m < NUM_MOTORS; m++) {
+    if (motor != TEST_ALL_MOTORS && m != motor) continue;
+    enableMotor(m);
+    toneStart(m, note);
+  }
   Serial.print(F("[TEST] motor "));
   Serial.print(motor);
   Serial.print(F(" note "));

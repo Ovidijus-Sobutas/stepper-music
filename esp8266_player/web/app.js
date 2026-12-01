@@ -195,11 +195,16 @@ function showNowPlaying(status) {
   if (playing) state = status.paused ? 'Paused' : 'Playing';
   else if (testing) state = 'Motor test';
   byId('playerState').textContent = state;
-  byId('songTitle').textContent = playing ? status.song : testing ? 'Motor ' + status.motor : '';
-  const percent = playing && status.len ? Math.min(100, 100 * status.t / status.len) : 0;
-  byId('songProgress').style.width = percent + '%';
-  byId('timeElapsed').textContent = formatTime(playing ? status.t : 0);
+  byId('songTitle').textContent = playing ? status.song
+    : testing ? (status.motor >= MOTOR_NAMES.length ? 'All motors' : 'Motor ' + status.motor) : '';
+  const seekBar = byId('seekBar');
+  seekBar.disabled = !playing || !status.len;
+  if (!seekDragging) {  // while the user drags, the bar and the time show where they drag to
+    seekBar.value = playing && status.len ? Math.min(1000, Math.round(1000 * status.t / status.len)) : 0;
+    byId('timeElapsed').textContent = formatTime(playing ? status.t : 0);
+  }
   byId('timeTotal').textContent = formatTime(playing ? status.len : 0);
+  byId('backButton').disabled = byId('forwardButton').disabled = !playing;
   byId('pauseButton').disabled = !playing;
   byId('pauseButton').textContent = status.paused ? 'Resume' : 'Pause';
 }
@@ -240,12 +245,39 @@ function showConnection(status) {
   const gt = byId('gt2560Status');
   gt.textContent = status.gt ? 'connected · v' + status.gtver : 'NOT CONNECTED';
   gt.className = status.gt ? 'ok' : 'bad';
+  const temps = (status.temps || []).filter(t => t !== null);
+  byId('temperatureStatus').textContent = temps.length
+    ? temps.map(t => Math.round(t) + ' °C').join(' · ') : 'no sensor';
   // Not connected: open the Wi-Fi settings, but only on first load or when the connection was
-  // just lost, so the user can still close them.
+  // just lost, so the user can still close them. They are in Advanced mode, so the page shows
+  // it (without remembering it): the first-time setup needs them.
   if (!connected && (lastWifiState === null || lastWifiState === 'CONNECTED')) {
+    setPageMode(true, false);
     byId('wifiSection').open = true;
   }
   lastWifiState = status.wifi;
+}
+
+// ---------------------------------------------------------------- Basic / Advanced mode
+// Basic = listening (songs, playlists, playing, light); Advanced adds sound styles, the motor
+// test, adding songs and the full settings. Remembered in this browser.
+const PAGE_MODE_KEY = 'pageMode';
+
+function setPageMode(advanced, remember) {
+  document.body.classList.toggle('advanced', advanced);
+  byId('basicModeButton').classList.toggle('selected', !advanced);
+  byId('advancedModeButton').classList.toggle('selected', advanced);
+  if (remember) {
+    try { localStorage.setItem(PAGE_MODE_KEY, advanced ? 'advanced' : 'basic'); } catch (error) { /* storage blocked */ }
+  }
+}
+
+function setUpPageMode() {
+  let saved = null;
+  try { saved = localStorage.getItem(PAGE_MODE_KEY); } catch (error) { /* storage blocked */ }
+  setPageMode(saved === 'advanced', false);
+  byId('basicModeButton').onclick = () => setPageMode(false, true);
+  byId('advancedModeButton').onclick = () => setPageMode(true, true);
 }
 
 function togglePause() {
@@ -257,7 +289,184 @@ function testMotor(motor) {
   callApi('test', { motor }, motor === 'all' ? 'Testing all motors…' : 'Testing motor ' + motor + '…');
 }
 
+// ---------------------------------------------------------------- note tester
+// One note on one motor for 1-3 s, to find the notes that make the guitar rattle. A marked note
+// goes onto that motor's avoid list on MIMIC (see "Notes each motor avoids" below).
+
+const MOTOR_NAMES = ['X', 'Y', 'Z', 'E0', 'E1'];
+const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+// 45 -> "A2", with the pitch: "A2 · 110 Hz"
+const noteName = note => NOTE_NAMES[note % 12] + (Math.floor(note / 12) - 1);
+const noteLabel = note => noteName(note) + ' · ' + Math.round(440 * Math.pow(2, (note - 69) / 12)) + ' Hz';
+const motorLabel = motor => motor === 'all' ? 'all motors' : motor + ' · ' + MOTOR_NAMES[motor];
+
+// ---------------------------------------------------------------- notes each motor avoids
+// GET /api/motors: { enabled, motors: [{ name, avoid: "41,44-45" }] }. Kept as sets per motor.
+
+let motorAvoid = null;  // { enabled, sets: [Set of notes per motor] }
+
+// "41, 44-46" -> Set {41, 44, 45, 46}
+function parseNoteList(text) {
+  const notes = new Set();
+  for (const item of text.split(',').map(part => part.trim()).filter(Boolean)) {
+    const [from, to] = item.split('-').map(Number);
+    for (let n = from; n <= (to === undefined ? from : to); n++) notes.add(n);
+  }
+  return notes;
+}
+
+function loadMotorAvoid() {
+  getJson('/api/motors', LIST_TIMEOUT_MS)
+    .then(answer => {
+      motorAvoid = { enabled: answer.enabled, sets: answer.motors.map(motor => parseNoteList(motor.avoid)) };
+      byId('motorAvoidOn').checked = answer.enabled;
+      const box = byId('motorAvoidLists');
+      box.textContent = '';
+      answer.motors.forEach((motor, index) => {
+        const label = document.createElement('label');
+        label.htmlFor = 'motorAvoid' + index;
+        const names = [...motorAvoid.sets[index]].map(noteName);
+        label.textContent = motorLabel(index) + (names.length ? ' (' + names.length + ' notes)' : '');
+        const input = document.createElement('input');
+        input.id = 'motorAvoid' + index;
+        input.value = motor.avoid.replace(/,/g, ', ');
+        input.placeholder = 'plays every note';
+        input.title = names.join(' ');
+        const less = document.createElement('label');
+        less.className = 'check';
+        const lessBox = document.createElement('input');
+        lessBox.type = 'checkbox';
+        lessBox.id = 'motorLess' + index;
+        lessBox.checked = motor.less;
+        less.append(lessBox, ' Use only when the other motors are busy');
+        box.append(label, input, less);
+      });
+      showMarkedNotes();
+    })
+    .catch(() => setTimeout(loadMotorAvoid, RETRY_DELAY_MS));
+}
+
+function saveMotorAvoid() {
+  const params = { enabled: byId('motorAvoidOn').checked ? 1 : 0 };
+  const less = [];
+  MOTOR_NAMES.forEach((name, index) => {
+    const input = byId('motorAvoid' + index);
+    if (input) params[name] = input.value.replace(/\s+/g, '');
+    const lessBox = byId('motorLess' + index);
+    if (lessBox && lessBox.checked) less.push(name);
+  });
+  if (byId('motorLess0')) params.less = less.join(',');
+  request('/api/motors?' + new URLSearchParams(params), { method: 'POST' })
+    .then(response => response.text().then(text => {
+      showToast(response.ok ? 'Saved: from the next song' : text);
+      loadMotorAvoid();
+    }))
+    .catch(() => showToast('No answer from the player'));
+}
+
+function setUpMotorAvoid() {
+  byId('motorAvoidSave').onclick = saveMotorAvoid;
+  byId('motorAvoidOn').onchange = saveMotorAvoid;
+  byId('motorAvoidDefaults').onclick = () => {
+    if (!confirm('Replace the lists with this guitar\'s defaults (from the firmware)?')) return;
+    request('/api/motors?defaults=1', { method: 'POST' })
+      .then(() => { showToast('Defaults restored'); loadMotorAvoid(); })
+      .catch(() => showToast('No answer from the player'));
+  };
+}
+
+function setUpNoteTester() {
+  const tester = SETTINGS.tester;
+  const motor = byId('testerMotor');
+  ['0', '1', '2', '3', '4', 'all'].forEach(value => motor.add(new Option(motorLabel(value === 'all' ? 'all' : Number(value)), value)));
+  tester.lengthsMs.forEach(ms => byId('testerLength').add(new Option(ms / 1000 + ' s', ms)));
+  const note = byId('testerNote');
+  for (let n = tester.lowestNote; n <= tester.highestNote; n++) note.add(new Option(noteLabel(n), n));
+  note.value = tester.startNote;
+
+  const step = delta => {
+    const next = Number(note.value) + delta;
+    if (next < tester.lowestNote || next > tester.highestNote) return;
+    note.value = next;
+    playTesterNote();
+  };
+  byId('testerDown').onclick = () => step(-1);
+  byId('testerUp').onclick = () => step(1);
+  byId('testerPlay').onclick = playTesterNote;
+  byId('testerStop').onclick = () => callApi('stop', null, 'Stopping…');
+  byId('testerMark').onclick = toggleMarkedNote;
+  note.onchange = motor.onchange = showMarkedNotes;
+  showMarkedNotes();
+}
+
+function playTesterNote() {
+  const motor = byId('testerMotor').value;
+  const note = Number(byId('testerNote').value);
+  const ms = byId('testerLength').value;
+  const params = { motor, note, ms };
+  if (motor === 'all') params.together = 1;  // every motor at once (the Motor test's "All" plays them in turn)
+  callApi('test', params, 'Testing ' + noteName(note) + ' on ' + motorLabel(motor === 'all' ? 'all' : Number(motor)) + '…');
+}
+
+// The motors the tester's choice stands for ("all" = every motor).
+function testerMotors() {
+  const value = byId('testerMotor').value;
+  return value === 'all' ? MOTOR_NAMES.map((name, index) => index) : [Number(value)];
+}
+
+function currentNoteMarked() {
+  const note = Number(byId('testerNote').value);
+  return !!motorAvoid && testerMotors().every(motor => motorAvoid.sets[motor].has(note));
+}
+
+// Puts the note on (or takes it off) the avoid list of the chosen motor(s), on MIMIC.
+function toggleMarkedNote() {
+  if (!motorAvoid) return;
+  const note = Number(byId('testerNote').value);
+  const avoid = currentNoteMarked() ? 0 : 1;
+  Promise.all(testerMotors().map(motor =>
+    request('/api/motors-mark?' + new URLSearchParams({ motor: MOTOR_NAMES[motor], note, avoid }), { method: 'POST' })))
+    .then(() => {
+      showToast(noteName(note) + (avoid ? ' marked: songs play it on another motor' : ' unmarked'));
+      loadMotorAvoid();
+    })
+    .catch(() => showToast('No answer from the player'));
+}
+
+function showMarkedNotes() {
+  byId('testerMark').textContent = currentNoteMarked() ? 'Unmark' : 'Mark as rattling';
+}
+
+// Seek: drag the position bar, or jump 10 s back/forward. MIMIC restarts the song at that point.
+let seekDragging = false;
+
+function seekTo(ms) {
+  if (playerStatus.mode !== 'song' || !playerStatus.len) return;
+  ms = Math.max(0, Math.min(playerStatus.len - 1000, Math.round(ms)));
+  playerStatus.t = ms;  // shown right away; the next status confirms it
+  byId('timeElapsed').textContent = formatTime(ms);
+  byId('seekBar').value = Math.round(1000 * ms / playerStatus.len);
+  callApi('seek', { ms: ms }, 'Jumping to ' + formatTime(ms) + '…');
+}
+
+function setUpSeeking() {
+  const seekBar = byId('seekBar');
+  const draggedMs = () => seekBar.value / 1000 * (playerStatus.len || 0);
+  seekBar.oninput = () => {
+    seekDragging = true;
+    byId('timeElapsed').textContent = formatTime(draggedMs());
+  };
+  seekBar.onchange = () => {
+    seekDragging = false;
+    seekTo(draggedMs());
+  };
+  byId('backButton').onclick = () => seekTo((playerStatus.t || 0) - SETTINGS.player.seekStepMs);
+  byId('forwardButton').onclick = () => seekTo((playerStatus.t || 0) + SETTINGS.player.seekStepMs);
+}
+
 function setUpPlayerControls() {
+  setUpSeeking();
   byId('prevButton').onclick = () => callApi('prev', null, 'Previous…');
   byId('pauseButton').onclick = togglePause;
   byId('stopButton').onclick = () => callApi('stop', null, 'Stopping…');
@@ -269,6 +478,7 @@ function setUpPlayerControls() {
   document.querySelectorAll('[data-motor]').forEach(button => {
     button.onclick = () => testMotor(button.dataset.motor);
   });
+  setUpNoteTester();
   byId('lightButton').onclick = toggleLight;
 }
 
@@ -347,15 +557,15 @@ function renderSongs() {
   const box = byId('songList');
   const query = byId('songSearch').value.trim();
   const found = allSongs.filter(song => matchesSearch(song.name, query));
-  if (!allSongs.length) resetListBox(box, 'No songs yet. Add some below.');
+  if (!allSongs.length) resetListBox(box, 'No songs yet. Add some in Advanced mode.');
   else if (!found.length) resetListBox(box, 'No song matches "' + query + '".');
   else resetListBox(box);
   for (const song of found.slice(0, songsShown)) {
     const detail = formatTime(song.len) + ' · ' + song.notes + ' notes · ' + formatSize(song.bytes);
     box.appendChild(makeListItem(song.name, detail, [
       makeButton('Play', '', () => playSong(song.name)),
-      makeButton('✎', 'ghost', () => renameSong(song.name)),
-      makeButton('✕', 'danger', () => deleteSong(song.name)),
+      makeButton('✎', 'ghost advanced-only', () => renameSong(song.name)),
+      makeButton('✕', 'danger advanced-only', () => deleteSong(song.name)),
     ]));
   }
   const hiddenCount = found.length - songsShown;
@@ -382,7 +592,7 @@ function deleteSong(name) {
 // list is reloaded a little later (song requests wait until the writing is done).
 function restoreDemoSongs(event) {
   event.preventDefault();
-  if (confirm('Copy the demo songs back? Songs with the same names are replaced.')) {
+  if (confirm('Copy the built-in songs back? Songs with the same names are replaced.')) {
     callApi('demos').then(() => setTimeout(loadSongs, SETTINGS.songs.reloadAfterDemosMs));
   }
 }
@@ -809,7 +1019,7 @@ function uploadFirmware(file) {
   const form = new FormData();
   form.append('firmware', file, file.name);
   const xhr = new XMLHttpRequest();
-  xhr.open('POST', '/api/update');
+  xhr.open('POST', '/api/update?size=' + file.size);  // MIMIC installs it only when all of it arrived
   xhr.setRequestHeader('X-MIMIC', '1');
   xhr.timeout = SETTINGS.network.updateTimeoutMs;
   byId('updateBar').hidden = false;
@@ -823,45 +1033,14 @@ function uploadFirmware(file) {
       byId('updateNote').textContent = '';
       return failed(xhr.responseText || 'Update failed');
     }
-    watchUpdateConfirmation();
+    byId('updateNote').textContent = 'Installed. MIMIC restarts, the page reloads by itself…';
+    reloadWhenBack();
   };
   xhr.onerror = xhr.ontimeout = () => {
     byId('updateNote').textContent = '';
     failed('The upload broke off. The old version is still running.');
   };
   xhr.send(form);
-}
-
-// The upload is on MIMIC; it is installed only after a press of the FLASH button on the
-// NodeMCU (or dropped after a minute). Shows the countdown, then the result.
-function watchUpdateConfirmation() {
-  const note = byId('updateNote');
-  const done = message => {
-    clearInterval(timer);
-    note.textContent = message;
-    byId('updateButton').disabled = false;
-    byId('updateBar').hidden = true;
-  };
-  let sawWaiting = false;
-  const timer = setInterval(() => {
-    getJson('/status', SETTINGS.network.statusTimeoutMs)
-      .then(status => {
-        if (status.update > 0) {
-          sawWaiting = true;
-          note.textContent = 'Uploaded. Press the FLASH button on MIMIC to install it (' + status.update + ' s left).';
-        } else if (/^Installing/.test(status.updateMsg)) {
-          done(status.updateMsg);
-          reloadWhenBack();
-        } else {
-          done(status.updateMsg || 'The update was not installed.');
-        }
-      })
-      .catch(() => {  // no answer: MIMIC is restarting into the new version
-        if (!sawWaiting) return;
-        done('Installing the update, MIMIC restarts…');
-        reloadWhenBack();
-      });
-  }, 1000);
 }
 
 // After the restart: wait until MIMIC answers again, then load the page fresh.
@@ -895,14 +1074,17 @@ function fillChoiceLists() {
 }
 
 fillChoiceLists();
+setUpPageMode();
 setUpPlayerControls();
 setUpSongs();
 setUpPlaylists();
 setUpSound();
+setUpMotorAvoid();
 setUpSettings();
 
 refreshStatus();
 loadSongs();      // loads the playlists too once the songs are in
 loadSound();
+loadMotorAvoid();
 setInterval(refreshStatus, SETTINGS.status.refreshEveryMs);
 setInterval(showLive, 1000);  // counts the seconds while the player doesn't answer

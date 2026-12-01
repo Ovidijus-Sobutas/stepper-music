@@ -46,6 +46,13 @@ from MIMIC and turns red ("no answer for 8 s") when MIMIC can't be reached. No n
 it turns green again by itself. With a temperature sensor fitted, the temperature is shown next
 to it ("● live · 31 °C").
 
+Below the title, **Basic / Advanced** switches the page (remembered in each browser):
+**Basic** is for listening: now playing, songs, playlists, the light and the connection status
+(Wi-Fi, address, motor board, temperature). **Advanced** adds the sound styles, the motor test,
+adding/renaming/deleting songs, and the full settings (Wi-Fi networks, firmware update, restart
+and factory reset). Without a Wi-Fi connection (first-time setup) the page shows Advanced by
+itself.
+
 The web page has a few cards, from top to bottom:
 
 | Card | What you can do |
@@ -55,7 +62,7 @@ The web page has a few cards, from top to bottom:
 | **Songs** | Search, play, rename (✎) and delete (✕) songs; add new ones (see below); "Restore demo songs" |
 | **Playlists** | Make playlists from your songs and play them |
 | **Light** | Switch the light inside the guitar on (green button) or off (red button). MIMIC remembers it, also after a power cut |
-| **Motor test** | Plays a short tone on one motor or all five, to check them |
+| **Motor test** | Plays a short tone on one motor or all five, to check them. The **note tester** plays any note (C1–C8) on one motor for 1, 2 or 3 s; ◀ ▶ step through the notes, and *Mark as rattling* keeps a list (in this browser) of notes that make the guitar rattle |
 | **Settings** | Wi-Fi status and saved networks, *About this player* (versions, storage), **firmware update** (install a new version over Wi-Fi, see [docs/BUILD.md](docs/BUILD.md#updating-over-wi-fi-no-usb)), restart and factory reset |
 
 **The screen** shows what MIMIC is doing: "Ready" with the number of songs, the song and time
@@ -86,12 +93,18 @@ this. With the USB socket towards you, **FLASH is the right button** and RST the
 |---|---|---|
 | **RST**, press once | Restarts MIMIC | everything |
 | **FLASH**, hold **10 seconds** | **Forgets all Wi-Fi networks** and opens the `MIMIC` setup hotspot. The screen counts down; let go early to cancel | songs, playlists, sound style, light |
-| **FLASH**, press once *while the screen says FIRMWARE UPDATE* | **Installs an uploaded update** (see [Updating MIMIC](#updating-mimic)). The Wi-Fi reset is off meanwhile | everything |
 | **Factory reset** (web page: Settings → Restart / factory reset) | Erases everything: your songs, playlists, Wi-Fi networks and settings. The built-in songs come back and the setup hotspot opens, as when MIMIC was new | only the built-in songs |
 
-Use **FLASH** after moving house or changing the Wi-Fi password, then do the
-[first-time setup](#first-time-setup) again. A factory reset is only needed to start completely
-fresh.
+**New Wi-Fi (moving house, new router or password)**, in this order:
+
+1. **Nothing to press:** when MIMIC can't reach any of its saved networks, it opens the `MIMIC`
+   setup hotspot by itself (about 30 s after switching on). Do the
+   [first-time setup](#first-time-setup) again.
+2. **From the page**, while MIMIC is still on a known Wi-Fi: **Settings → Wi-Fi networks** adds
+   or removes networks, or **Forget all networks**.
+3. **If both fail:** hold **FLASH** for 10 seconds, then do the first-time setup again.
+
+A factory reset is only needed to start completely fresh.
 
 ## Updating MIMIC
 
@@ -100,7 +113,7 @@ and settings are kept in both cases.
 
 | What changed | How to update | Cable? |
 |---|---|---|
-| **Wi-Fi board and web page** (`esp8266_player/`) | Make the update file on a PC with `tools\build_update.ps1`, then on MIMIC's page: **Settings → Firmware update** → choose the `.bin` → **Install update**, and **press the FLASH button** on MIMIC within 60 s to confirm. MIMIC restarts and the page reloads itself | **No**, over Wi-Fi |
+| **Wi-Fi board and web page** (`esp8266_player/`) | Make the update file on a PC with `tools\build_update.ps1`, then on MIMIC's page: **Settings → Firmware update** → choose the `.bin` → **Install update**. MIMIC installs it, restarts and the page reloads itself | **No**, over Wi-Fi |
 | **Motor board** (`gt2560_engine/`: motors, light, temperature) | Upload with arduino-cli over the GT2560's USB port | **Yes**, USB |
 
 Step-by-step instructions, the one-time PC setup and what to do when an upload fails are in

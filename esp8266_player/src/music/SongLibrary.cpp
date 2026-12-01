@@ -10,6 +10,10 @@ static const char SONG_DIR[] = "/songs";
 static const char SONG_EXTENSION[] = ".stepper";
 static const char UPLOAD_TEMP_PATH[] = "/songs/.upload";
 static const char DEMOS_MARKER_PATH[] = "/config/demos-installed";
+static const char PLAYLISTS_MARKER_PATH[] = "/config/playlists-installed";
+const char SongLibrary::PLAYLIST_DIR[] = "/playlists";
+
+String SongLibrary::playlistPath(const char *name) { return String(PLAYLIST_DIR) + "/" + name + ".txt"; }
 static const uint32_t UPLOAD_SPACE_RESERVE = 16384;  // never fill the file system completely
 
 const char SongLibrary::INVALID_NAME_MESSAGE[] = "Name: 1-23 letters, digits, spaces, - _ ( ) .";
@@ -112,6 +116,7 @@ bool SongLibrary::begin() {
   LittleFS.mkdir("/config");
   LittleFS.remove(UPLOAD_TEMP_PATH);  // left over from an interrupted upload
   installDemosOnFirstStart();
+  installPlaylistsOnce();
   scan();
   Serial.printf("[SONGS] %u songs, %lu of %lu KB used\n", (unsigned)songs_.size(),
                 (unsigned long)(usedBytes() / 1024), (unsigned long)(totalBytes() / 1024));
@@ -128,16 +133,50 @@ void SongLibrary::installDemosOnFirstStart() {
   Serial.printf("[SONGS] first start: installed %d demo songs\n", installed);
 }
 
+// The public demos and the owner's own built-in songs (see EmbeddedSongs.h).
 int SongLibrary::installDemos(bool overwrite) {
   int written = 0;
-  for (size_t i = 0; i < EMBEDDED_SONG_COUNT; i++) {
-    const EmbeddedSong &song = EMBEDDED_SONGS[i];
-    String path = pathFor(song.name);
-    if (!overwrite && LittleFS.exists(path)) continue;
-    if (writeEmbeddedSong(path.c_str(), song.data, song.size)) written++;
+  const EmbeddedSong *lists[] = {EMBEDDED_SONGS, PRIVATE_SONGS};
+  const size_t counts[] = {EMBEDDED_SONG_COUNT, PRIVATE_SONG_COUNT};
+  for (size_t list = 0; list < 2; list++) {
+    for (size_t i = 0; i < counts[list]; i++) {
+      const EmbeddedSong &song = lists[list][i];
+      String path = pathFor(song.name);
+      if (!overwrite && LittleFS.exists(path)) continue;
+      if (writeEmbeddedSong(path.c_str(), song.data, song.size)) written++;
+    }
   }
+  installPlaylists(overwrite);
   scan();
   return written;
+}
+
+// The built-in playlists (Classical, and the owner's own from songs/private/playlists.txt).
+// Without overwrite, a playlist the user already has under that name is kept.
+void SongLibrary::installPlaylists(bool overwrite) {
+  LittleFS.mkdir(PLAYLIST_DIR);
+  const EmbeddedPlaylist *lists[] = {EMBEDDED_PLAYLISTS, PRIVATE_PLAYLISTS};
+  const size_t counts[] = {EMBEDDED_PLAYLIST_COUNT, PRIVATE_PLAYLIST_COUNT};
+  for (size_t list = 0; list < 2; list++) {
+    for (size_t i = 0; i < counts[list]; i++) {
+      const EmbeddedPlaylist &playlist = lists[list][i];
+      String path = playlistPath(playlist.name);
+      if (!overwrite && LittleFS.exists(path)) continue;
+      File file = LittleFS.open(path, "w");
+      if (!file) continue;
+      file.print(playlist.songs);
+      file.close();
+    }
+  }
+}
+
+void SongLibrary::installPlaylistsOnce() {
+  if (LittleFS.exists(PLAYLISTS_MARKER_PATH)) return;
+  installPlaylists(false);
+  File marker = LittleFS.open(PLAYLISTS_MARKER_PATH, "w");
+  marker.print("1");
+  marker.close();
+  Serial.println(F("[SONGS] built-in playlists installed"));
 }
 
 // Copies a song from PROGMEM to a file, through a RAM block (flash data must be read with memcpy_P).
@@ -149,6 +188,7 @@ bool SongLibrary::writeEmbeddedSong(const char *path, const uint8_t *data, size_
     size_t take = min(sizeof(block), size - offset);
     memcpy_P(block, data + offset, take);
     file.write(block, take);
+    yield();  // ~0.5 MB of built-in songs take seconds: keep Wi-Fi and the watchdog served
   }
   file.close();
   return true;

@@ -9,7 +9,7 @@ file the Python script produced. Default options first; if they differ, the othe
 <pre id="log"></pre>
 <script src="../esp8266_player/web/converter.js"></script>
 <script>
-const songs = ['harry', 'hotel', 'howl', 'indila', 'pirates'];
+let songs = [];  // every song in REFERENCE_SONG_DIR with a .mid and a .stepper (serve.ps1 /ref-list)
 const tries = [{ mode: 'note' }, { mode: 'channel' }, { mode: 'pitch' }];
 window.results = [];
 function firstDiff(a, b) {
@@ -22,6 +22,7 @@ function eventAt(bytes, i) {
   return o + 8 <= bytes.length ? [v.getUint32(o, true), v.getUint8(o + 4), v.getUint8(o + 5), v.getUint16(o + 6, true)] : null;
 }
 (async () => {
+  songs = await (await fetch('/ref-list')).json();
   for (const name of songs) {
     const row = document.getElementById('t').insertRow();
     const res = { name };

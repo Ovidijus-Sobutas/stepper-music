@@ -16,6 +16,8 @@ struct SoundSettings {
   uint8_t rampPeriods;     // push: soft start, note periods
   uint16_t maxFullSteps;   // push: stall guard, full steps per second (0 = off)
   uint16_t releaseMs;      // a silent motor is switched off after this long
+  // The two below are device settings, not part of a style: changing the style keeps them.
+  uint8_t startRampMs;     // even: start ramp from standstill, ms to reach 1000 Hz (0 = off)
   uint8_t microsteps;      // driver microstepping (STEP_SIZE jumpers)
 };
 
@@ -36,9 +38,9 @@ public:
 
   static const SoundStyle *styles(size_t &count);
   bool applyStyle(const char *id);
-  // Change one setting; the style becomes "custom" unless the result equals a built-in style.
-  // Keys (as in the link protocol and the web API): mode group oct level spacing ramp maxfs
-  // release micro.
+  // Change one setting; the style becomes "custom" unless the result equals a built-in style
+  // (accel and micro never make it custom). Keys (as in the link protocol and the web API):
+  // mode group oct level spacing ramp maxfs release accel micro.
   bool set(const char *key, long value, String &error);
 
   // Link sync: the next "key,value" for a CFG frame, or false when the GT2560 is up to date.
@@ -48,7 +50,7 @@ public:
   void resendAll() { unsentMask_ = ALL_SETTINGS; }
 
 private:
-  static const uint8_t SETTING_COUNT = 9;
+  static const uint8_t SETTING_COUNT = 10;
   static const uint16_t ALL_SETTINGS = (1u << SETTING_COUNT) - 1;
   void save();
   void load();

@@ -4,15 +4,17 @@
 // message that the page shows as it is. Only MIMIC's own page may use the API: every POST needs
 // the header X-MIMIC, and API requests must be addressed to MIMIC's own name or IP (else 403).
 //   GET  /status, /api/songs, /api/sound, /scan
-//   POST /api/play?song=, /api/pause, /api/resume, /api/stop, /api/level?value=, /api/test?motor=
+//   POST /api/play?song=, /api/pause, /api/resume, /api/stop, /api/level?value=, /api/test?motor=[&note=][&ms=]
 //   POST /api/upload?name= (multipart), /api/delete?song=, /api/rename?song=&to=, /api/demos
 //   POST /api/sound?style=id  or  /api/sound?key=k&value=v
 //   POST /api/queue?source=all|playlist[&name=][&shuffle=1], /api/next, /api/prev,
 //        /api/queue-settings?repeat=off|all|one&rest=s
 //   GET  /api/playlists   POST /api/playlist?name=&songs=a%0Ab (save), /api/playlist-delete?name=
+//   POST /api/seek?ms=  (the playing song from that point); /api/test?motor=all&together=1: all at once
+//   GET  /api/motors   POST /api/motors?enabled=&X=41,44-45&..|defaults=1, /api/motors-mark?motor=&note=&avoid=
 //   POST /save (ssid, pass), /forget (all networks), /api/wifi-remove?ssid=
 //   GET  /api/info   POST /api/restart, /api/factory-reset?confirm=RESET
-//   POST /api/update (multipart: the firmware .bin; installed after a press of FLASH)
+//   POST /api/update?size=<bytes> (multipart: the firmware .bin; installed when complete, then the ESP restarts)
 // A route also answers "<route>/anything": no route may be another one plus "/...".
 //
 // The async server handles requests between passes of the main loop, never in the middle of it,
@@ -50,6 +52,7 @@ private:
   void registerPlaybackRoutes();
   void registerQueueRoutes();
   void registerSoundRoutes();
+  void registerMotorRoutes();
   void registerSongRoutes();
 
   void startRequestedScan();

@@ -22,6 +22,7 @@ struct ToneSettings {
   uint16_t stepBudget;   // CPU guard, step pulses per second per motor (0 = off)
   uint8_t group;         // even mode grain: microsteps sent together (1 smooth .. microsteps = full step)
   int8_t octave;         // shift every note by this many octaves (-2..+2)
+  uint8_t startRampMs;   // even mode start ramp: ms to accelerate from standstill to 1000 Hz (0 = off)
 };
 
 void toneInit();  // starts Timer1/Timer3; called once by motorsInitSafe()

@@ -24,6 +24,11 @@ powershell -ExecutionPolicy Bypass -File tools\monitor.ps1
 | `test_sound.ps1` | Sound styles: switching mid-song, fine-tune, check on the GT2560. Ends on "balanced" | Wi-Fi + ESP USB port |
 | `convert_demos.ps1` + `.html` | Converts `songs/demos/*.mid` to `.stepper` with the page's converter (opens a page in your browser) | files + local browser |
 | `build_demos.ps1` | Packs `songs/demos/*.stepper` into `esp8266_player/src/music/EmbeddedSongs.cpp` | files only |
+| `record_audio.ps1` | Records the PC microphone to a WAV (Windows' own recorder); with `-Song`, starts that song on MIMIC and stops it at the end | microphone + Wi-Fi |
+| `record_songs.sh` | Records several songs one after another (`sh tools/record_songs.sh <tag> "Song 1" "Song 2"`, `RECORD_SECONDS`, default 18) to `logs/sound/` | microphone + Wi-Fi |
+| `sound_lab.html` | Analyses a recording against the song's notes: spectrogram, notes heard, deep rumble, sound that is not a note. Open through `serve.ps1`: `sound_lab.html?wav=logs/sound/x.wav&song=songs/demos/x.stepper` | files only |
+| `wav_level.ps1` | Peak and RMS level per second of a WAV (is there sound in it?) | files only |
+| `motor_sweep.ps1` | Each motor plays a range of notes alone while the microphone records; lists the notes that make it rattle and suggests `MOTOR_AVOID` for `.env` (motors play, ~1.5 s per note and motor) | microphone + Wi-Fi |
 | `log_temperature.ps1` | Logs the temperature sensors (GT2560 thermistor inputs) with what is playing, every 5 s, to `logs/temperature-*.csv` | Wi-Fi |
 | `test_stress.ps1` | Song + parallel `/status` pollers + 43 KB upload. The link must never drop and the buffer never run empty | Wi-Fi + ESP USB port |
 

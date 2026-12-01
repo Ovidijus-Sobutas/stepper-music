@@ -2,7 +2,7 @@
 
 GT2560 Rev A (ATmega2560) + NodeMCU ESP8266 0.9
 
-Last updated: 2026-10-21 · Firmware: GT2560 **0.7.0**, ESP8266 **0.13.0** (uncommitted since `0086794`; see README.md)
+Last updated: 2026-11-19 · Firmware in the code: GT2560 **0.7.0**, ESP8266 **0.13.2** (see README.md)
 
 ---
 
@@ -35,7 +35,7 @@ safety stops, a guitar light switched from the page, and the ESP powered from th
 | G4 | Playlists (`/playlists/<name>.txt`, editor on the page), Play All, Shuffle (no song twice in a round), Repeat off/all/one, next/previous, rest between songs (0–10 s, "UP NEXT" screen); the queue stops on Stop or an error, not only at the end | ✅ 2026-10-02: playlist played through with rest, next/prev, Repeat One, rename updates playlists, stress test passed (buffer ≥ 157, 0 late, 0 link failures) |
 | G5 | Up to 5 saved Wi-Fi networks (newest first; with several, a scan picks the strongest in range and the next is tried after 30 s), Settings card (networks, About, restart, factory reset = erase LittleFS + restart, demos come back), console `wifi remove`, `restart`, `factory reset` | ✅ 2026-10-02: fallback from an absent network to the home network, boot with 2 saved networks, remove. Factory reset run on the real player on 2026-10-21: demos back, hotspot, phone setup OK |
 | G6 | **Firmware update over Wi-Fi** (ESP and web page; the GT2560 stays USB-only): `POST /api/update` (multipart .bin, written next to the running firmware with the core's Updater, switched to only when complete and checked; refused while playing; files under 100 KB or without the 0xE9 header are refused), Settings → Firmware update on the page (progress bar, installed versions, reloads itself after the restart), `tools/build_update.ps1` → `build/mimic-esp-<version>.bin`. ESP 0.12.0 installed over USB once | ✅ 2026-10-21: 0.12.0 → 0.12.1 → 0.12.2 over Wi-Fi (10–13 s, 617 KB); songs, style, light, Wi-Fi kept; refused: a text file, the GT2560's firmware, a tiny fake .bin, an update during playback; an upload cut off halfway left 0.12.2 running and the next try worked |
-| S1 | **Security** (0.13.0, `system/FirmwareUpdate`, `WebPortal::isTrusted`): (A) every POST needs the header `X-MIMIC: 1` (the page adds it; other websites can't, so no commands through a visitor's browser), and API requests must be addressed to MIMIC's own name/IP (`mimic`, `.local`, `.lan`, `.home`, `.home.arpa`, `.localdomain`, `.fritz.box`, its IP, 192.168.4.1) against DNS rebinding; checked in a server middleware and again in the upload chunk handlers; 403 otherwise. (C) an uploaded update waits up to 60 s for a press-and-release of FLASH before `Update.end()` installs it; the OLED shows "FIRMWARE UPDATE / Press FLASH", the page counts down; the FLASH Wi-Fi reset is paused meanwhile. Test scripts send the header. Signed updates (B) were offered and declined | ✅ 2026-10-21: 0.13.0 installed over Wi-Fi; 11 request-rule checks pass (no header, foreign Host, mimic.local/.lan allowed, page not blocked, song/firmware upload and factory reset refused, nothing stored); 0.13.1 uploaded and not confirmed: dropped after 60 s, 0.13.0 kept. **Owner test pending:** install 0.13.1 from the page and press FLASH |
+| S1 | **Security** (0.13.0, `system/FirmwareUpdate`, `WebPortal::isTrusted`): (A) every POST needs the header `X-MIMIC: 1` (the page adds it; other websites can't, so no commands through a visitor's browser), and API requests must be addressed to MIMIC's own name/IP (`mimic`, `.local`, `.lan`, `.home`, `.home.arpa`, `.localdomain`, `.fritz.box`, its IP, 192.168.4.1) against DNS rebinding; checked in a server middleware and again in the upload chunk handlers; 403 otherwise. (C) in 0.13.0 an uploaded update waited 60 s for a press of FLASH; **removed in 0.13.2** (2026-11-20): the button is too hard to reach inside the guitar, and the owner missed the 60 s. Updates install right after the upload again; (A) still keeps other websites out. Test scripts send the header. Signed updates (B) were offered and declined | ✅ 2026-10-21: 11 request-rule checks pass (no header, foreign Host, mimic.local/.lan allowed, page not blocked, song/firmware upload and factory reset refused, nothing stored) |
 | G7 | Gift-proofing: one power supply, OLED on 5 V, guitar mounting, long-run test (link on hardware UART dropped) | power and OLED done; mounting and long-run test to do |
 | P1 | *(On the local branch `arrangement-profiles`, not in `main`: the owner is still listening.)* **Arrangement profiles** (converter only, no firmware change): `web/optimizer.js` + `web/profiles.js`, profile choice and "Compare all profiles" in the Convert card. First 9 profiles after other projects (Moppy2, miditones, mid2cnc, VT Symphony, Stepper Synth, melody-only, melody + bass, a heat-balanced "Balanced"). Owner's verdict after listening: Moppy unbalanced (low notes slow, high fast, sounds switching randomly), the rest no clear gain, because "almost all motors play only their notes". Replaced by **Rotate** (owner's idea, now the default): every new note goes to the next free motor in turn, a playing note is never cut, skip when all 5 are busy. Kept: Classic (Python-identical) for comparison. Then 3 more Rotate choices for when all 5 are busy: cut the longest playing (oldest), cut the shortest (least time left), and "natural" (piano-like, from research on piano decay and synth voice stealing: `docs/research/note_stealing.md`) | ✅ 2026-10-08: `tools/optimizer_test.html` 22/22 (2 profiles × 11 demos, also checks that no note is cut); Rotate: each motor plays 60–93 % of a song's pitches (Classic 22–65 %), notes per motor even; Für Elise (Rotate) played, 0 late |
 | P2 | *(Branch `arrangement-profiles` too.)* **Note-length styles** after the owner's target video (a stepper guitar: motors spin while a note plays, notes ~0.15 s with gaps, some 0.5–0.9 s): **Plucked** (notes at most 0.22 s), **Detached** (60 % of the written length), **Fading** (piano-like cap: low notes may ring longer than high ones). Findings in `docs/research/note_stealing.md` | ✅ 2026-10-08: all 8 profiles of the same song on the player for comparison. **Waiting for the owner's choice** of default profile (Rotate for now) |
@@ -67,8 +67,8 @@ songs back, setup hotspot, Wi-Fi set up again by phone. **Cold starts with the c
    own built-in songs come from git-ignored `songs/private/` (build support still to write).
 2. Commit and push everything since `0086794` when the owner asks.
 3. Factory reset test again once the owner's built-in songs are in.
-4. ~~G6~~ done 2026-10-21 (firmware update over Wi-Fi, confirmed with FLASH; S1). Still to
-   test by the owner: the page's upload button with a real .bin plus the FLASH press. Optional:
+4. ~~G6~~ done 2026-10-21 (firmware update over Wi-Fi; S1). Still to test by the owner: the
+   page's upload button with a real .bin (0.13.2, without the FLASH step). Optional:
    a mock mode for `tools/serve.ps1` (fake API) to work on the page without the device.
 5. G7: mounting on the guitar (antenna clear, air for the drivers, cable strain relief, USB
    ports and RST/FLASH reachable), then a long-run test of a few hours of Play All (logged:
@@ -80,10 +80,110 @@ songs back, setup hotspot, Wi-Fi set up again by phone. **Cold starts with the c
    showed all 5 motors lock for ~2 s at every power-on or reset, which is harmless. A 10 kΩ
    EN→VDD resistor on one driver did keep its motor free, but soldering on the plug-in driver
    module burned it out (replaced). No pull-ups on the driver modules.
-7. Heat warning (T1): after a longer logged run, pick limits (e.g. warm ~55 °C: finish the song,
+7. **Sound work (2026-11-19):** the owner hears notes being chopped and some notes making the
+   whole guitar rattle. Step 1, the **note tester** (Motor test card, ESP 0.13.2; 1/2/3 s,
+   as the GT2560 cuts test tones at 3 s; song notes are not limited): find the rattling notes
+   per motor. Next: use that list
+   (avoid or move those notes an octave in the converter), then look at the chopped notes.
+   **Open issue (2026-11-20), motor 0 · X only:** with the note tester, X sometimes stalls instead
+   of spinning, at high notes (G#5 831 Hz, A5 880 Hz) and sometimes at 30–80 Hz: it barely turns,
+   jerks, and the whole guitar vibrates. Not every time; the other four motors are fine at the
+   same notes. Likely lost steps (the motor can't follow an instant start at full speed), with
+   the cause on X's side. To check, no code: (1) swap the X and Y motor cables: if the problem
+   follows the motor, it is the motor, flag or cable; if it stays on X, it is X's driver; (2) X's
+   Vref (~0.65 V like the others), flag turning freely, plug seated. A5 on X is marked
+   "rattling" in the tester's list, but this is a stall, not body resonance.
+   **Update the same day:** it happens on all motors at C6 (1047 Hz); with a little help by hand
+   they spin fast and clean. So motors and drivers are fine: they cannot start at that speed
+   from standstill. **Fix (GT2560 0.8.0, ESP 0.14.0): start ramp** in continuous mode: a motor
+   starting from standstill accelerates at a constant rate (D. Austin's ramp, one division per
+   full step) until it reaches the note; a motor already turning changes speed directly.
+   `CFG accel` = ms to reach 1000 Hz (default 40; notes under ~165 Hz start directly), on the
+   page as Fine-tune → "Start ramp" (off / 20 / 40 / 80 / 150 ms), a device setting that stays
+   when the style changes. Verified that the setting reaches the GT2560 (`accel=40`).
+   **Owner test 2026-11-20: works.** All motors start C6/A5/G#5 without help at 20 and 40 ms;
+   other songs play "quite nice now".
+   Still open:
+   - **Mountain King:** the first seconds shook the guitar whatever the ramp. One motor alone was
+     fine; the cause was the **octave pair B0 (31 Hz) + B1 (62 Hz)** on two motors at once (the
+     slow motor's knocks line up with every second one of the other). **Fix (ESP 0.15.0):** the
+     converter's default note range is now **C2–F#6** (36–90): deeper notes move up by octaves,
+     notes over ~1500 Hz down (as the GT2560 did anyway). All built-in songs were converted
+     again with it. Side effect to watch: B0 and B1 both become B2, so two motors play the same
+     note (a duplicate filter in the converter is possible). **Owner test pending:** Mountain King.
+   - **Built-in songs (ESP 0.15.0):** the 11 demos plus the owner's 20 songs from
+     `songs/private`, packed by `tools/build_demos.ps1` into the
+     git-ignored `PrivateSongs.cpp` (weak empty fallback `PrivateSongsFallback.cpp`, so a fresh
+     clone builds with the demos only). Firmware 963 KB of 1 MB. Installed on MIMIC over Wi-Fi and
+     restored: 31 songs. "Restore demo songs" is now "Restore built-in songs".
+   - **Sound lab (2026-11-26):** `tools/record_audio.ps1` (PC microphone via winmm, starts/stops
+     a song on MIMIC), `tools/record_songs.sh` (several songs), `tools/sound_lab.html`
+     (spectrogram, notes heard, rumble < 50 Hz, energy that is not a note). **Ask the owner
+     before every recording.** Findings: every note sounds, no stalls; a constant 150–300 Hz
+     band is the guitar body; the mic hardly hears body vibration. The bad songs had more voices
+     than motors (8, 17 and 22 notes at once in three of the owner's songs), so motors
+     were taken over mid-note ("mashed", shaking); Minuet's repeated notes merged; Mountain King
+     doubled notes after folding; two songs started with 4 and 7.5 s of silence.
+   - **Converter clean-ups (ESP 0.15.1, page defaults; off in converter.js so the Python
+     comparison stays identical):** "Notes at once" (default 4: melody and bass always kept,
+     extra voices left out instead of cutting playing notes: 0 notes cut short in all songs),
+     repeated notes on one motor get a 25 ms gap, unisons play once, silent lead-ins cut.
+     Songs can be left out (`songs/private/skip.txt`). Built-in songs 319 KB (was 514), firmware
+     72 %. Fallback copies of the previous songs: `logs/fallback-2026-11-26/`. **Owner listens.**
+   - **Wi-Fi updates (ESP 0.15.1):** updates sometimes restarted MIMIC with the old firmware.
+     Cause most likely running out of memory (free heap 16 KB after start, down to 10 KB after a
+     while; open pages polling during the upload). Now: the upload must have the exact size
+     (`?size=`), other requests get "503 Updating" while it arrives, `/api/info` shows
+     `resetInfo`. To look at: the free heap falling over time (a leak?).
+   - **Notes above ~1500 Hz sound slower:** not a motor limit but the CPU guard (`budget` 24000
+     pulses/s per motor ÷ 16 microsteps = 1500 full steps/s): such notes play an octave lower
+     (1568 → 784 Hz, 2960 → 1480, 3136 → 1568 → 784). Could be raised for grouped styles
+     (Balanced sends 4 pulses per interrupt, so the CPU cost is a quarter), if the motors can
+     actually run faster; or the converter keeps melodies below 1500 Hz.
+   - **Vibration sweeps (2026-11-29, single test tones on each motor, recorded):** the guitar body
+     resonates at ~150–195 Hz (E3–F#3). On X, Y and Z many notes come with strong components at
+     ½, ¼ or 1.5× the pitch (uneven running), which hit that band: G2–C#3, D4–G4 (Y: +35 dB),
+     D5–G5; E0 and E1 stay clean on the same notes. Smaller step groups and longer start ramps
+     did not help. Suggested: compare the drivers' Vref (X/Y/Z vs E0/E1), damp the motor mounts.
+     The owner hears most vibration when several motors play the same or octave notes (a single
+     motor is fine): the worst song had 432 s of octave overlap, a song that sounds good 14 s.
+   - **Doubled notes (ESP 0.16.1):** converter option `dropDoublings` (Convert card →
+     "Doubled notes": Keep / Skip held doubles / Skip all doubles). "Skip all" (trial B) chopped
+     too much; "Skip held" (trial C: only both-held ≥ 0.3 s octave pairs, and exact-pitch held
+     notes cut when the pitch starts elsewhere) also keeps more notes, because fewer voices must
+     be left out. **No setting suits every song:** the owner converts songs one by one with the
+     Convert card and listens. Trial files: `logs/lab/`. **Default since ESP 0.18.0: "Skip held doubles"**; per-song exceptions for the built-in songs in `<folder>/options.txt` (e.g. `<song>: doubles=keep`, read by `tools/convert_demos.ps1`).
+   - **Motor choice while playing (ESP 0.17.0, 2026-11-30):** per motor a list of notes it
+     avoids (`MotorMap`, `/config/motors.txt`, `GET/POST /api/motors`, `/api/motors-mark`). For
+     each note sent, the ESP keeps the song's motor if it is free and plays the note cleanly,
+     otherwise takes a free clean motor (the least used in this song, spreads heat), otherwise a
+     free one. Works for every song without re-converting; `/status` shows `moved`. Page:
+     Advanced → Motor test → "Notes each motor avoids" (on/off, lists, defaults); the note
+     tester's "Mark as rattling" now edits these lists on MIMIC. Nothing guitar-specific in the
+     code: the defaults come from `MOTOR_AVOID` in `.env` (this guitar's measured lists), and
+     `tools/motor_sweep.ps1` measures another guitar. Rough notes measured here: X 41,44-45,
+     62-67,74-79,87; Y 43-48,58-69,74-79; Z 45-46,48,58-59,61-63,66-67,69,74-79,81-87;
+     E0 none; E1 62-63,65,67-69,72,75-76,78,81,88 (D4–G4: only E0 is clean). Owner listens.
+     ESP 0.17.1: per motor "use only when the other motors are busy" (`less=` in motors.txt,
+     `MOTOR_LESS` in .env; here Y,Z: they shake the guitar the most, owner 2026-11-30).
+     GT 0.9.0 + ESP 0.17.1: the note tester's "all motors" plays every motor at once
+     (`TEST,seq,5,...`; `/api/test?motor=all&together=1`); the Motor test's "All" still goes in turn.
+   - **Seek and playlists (ESP 0.16.0):** the song position can be dragged, ±10 s buttons
+     (`POST /api/seek?ms=`; notes still sounding at that point are played with their rest).
+     Built-in playlists "Classical" (the demos) and private ones from
+     `songs/private/playlists.txt` (`<name> = <folder>`), installed with the built-in songs and
+     once on existing players. Open: after `/api/restart` (free heap had dropped to 7.8 KB, last
+     reset a hardware watchdog) MIMIC stayed off Wi-Fi with no hotspot until a power cycle.
+8. **Page modes (ESP 0.14.1):** Basic (listening: now playing, songs without rename/delete,
+   playlists, light, status incl. temperature) and Advanced (adds sound styles, motor test,
+   adding songs, Wi-Fi networks, firmware update, restart/reset); remembered per browser; the
+   page shows Advanced by itself when MIMIC has no Wi-Fi (first-time setup). Installed over
+   Wi-Fi as 0.14.2 (the first update without the FLASH step). Earlier uploads broke off
+   ("Empty reply") at −82…−85 dBm; the NodeMCU's USB connection also keeps dropping (cable?).
+9. Heat warning (T1): after a longer logged run, pick limits (e.g. warm ~55 °C: finish the song,
    pause the playlist, pop-up "rest or keep playing"; too hot ~70 °C: stop). Lower limits if
    anything on the guitar is hot-glued.
-8. Optional: style review by a separate agent (0.1), firmware ramps / stall flag, printer knob
+10. Optional: style review by a separate agent (0.1), stall flag, printer knob
    or buttons (C4), SD card (C2), online song library. (The light stays on/off: no dimmer.)
 
 ---
@@ -266,7 +366,7 @@ The GT2560 never needs the Internet, and the ESP8266 never generates step pulses
 | A2 protocol: frames + CRC, retries, heartbeat, 2 s safety timeout | ✅ 5000/5000 pings; corrupted frames rejected; timeout disables motors and recovers |
 | A3 motor test (`test all`) | ✅ X, Y, Z, E0, E1 each enabled, toned, released |
 | A4 music engine on GT2560 (timers 1/3/4/5 + Timer2 for E1, 128-note buffer, song clock) | ✅ |
-| B1 ESP streams a song | ✅ Songs built into the ESP firmware for now. `pirates`: 1453 notes, 77.6 s, 0 late, 0 retries |
+| B1 ESP streams a song | ✅ Songs built into the ESP firmware for now. one owner song: 1453 notes, 77.6 s, 0 late, 0 retries |
 | Console scripting for tests (`tools/console.ps1`) | ✅ |
 | Level range 1–10, default 5 (higher levels stall motors on high notes) | ✅ |
 | C3 OLED, first version (U8g2, software SPI): idle / playing / paused / motor test screens | ✅ Full redraw 113 ms, so while playing only the time/progress rows are sent (44 ms, once a second) |
@@ -556,9 +656,9 @@ Legend: 🔧 = needs new parts, 🎵 = motors + 12 V needed.
 
 | Step | What | Test |
 |---|---|---|
-| **B1** 🎵 | ESP streams a `.stepper` file from its internal flash (LittleFS) with flow control | `pirates.stepper` plays start to finish with correct tempo; `DONE` received; motors released |
+| **B1** 🎵 | ESP streams a `.stepper` file from its internal flash (LittleFS) with flow control | a song plays start to finish with correct tempo; `DONE` received; motors released |
 | **B2** | Minimal web page (Wi-Fi password in a local `secrets.h`, not committed): status, song list, Play, Stop, motor test | Control from your phone's browser at the ESP's IP address |
-| **B3** | Upload / delete / rename songs in LittleFS from the web page | Upload `hotel.stepper` from the phone, play it, delete it |
+| **B3** | Upload / delete / rename songs in LittleFS from the web page | Upload a song from the phone, play it, delete it |
 | **B4** | Pause / Resume / Stop / Next / Previous, Play All, Shuffle, rest between songs, motors off at the end | Play All over 3 songs; Shuffle over 5 songs plays each once; after the last song all motors are free |
 
 After stage B you already have a working Wi-Fi music box. Everything after this adds convenience.
@@ -579,7 +679,7 @@ After stage B you already have a working Wi-Fi music box. Everything after this 
 |---|---|---|
 | **D1** | MIDI parser on ESP: format 0 and 1, tempo changes, running status, note on/off, velocity | For all 5 songs in `stepper_music`, event times and notes match `midi_to_stepper.py` output within 1 ms |
 | **D2** | Note → motor mapping from `/config/mapping.json`: note range per motor, octave folding, transpose, invert, enable, voice allocation (round-robin / by pitch / by channel, like the Python options) | Change mapping in the web page → audible difference; notes outside a motor's range are folded instead of dropped |
-| **D3** | Play `.mid` files directly (`.stepper` still supported) | Upload `howl.mid` from the phone and play it with no PC conversion |
+| **D3** | Play `.mid` files directly (`.stepper` still supported) | Upload a `.mid` file from the phone and play it with no PC conversion |
 
 ### Stage E: online (no new parts; only after stage D is solid)
 

@@ -26,6 +26,8 @@ public:
   static constexpr uint32_t HEADER_BYTES = 12;
   static constexpr uint32_t EVENT_BYTES = 8;
   static const char INVALID_NAME_MESSAGE[];  // for song and playlist names
+  static const char PLAYLIST_DIR[];          // playlists: <PLAYLIST_DIR>/<name>.txt (Queue reads them)
+  static String playlistPath(const char *name);
 
   bool begin();  // mount the file system, install demos on first start, read the song list
 
@@ -36,7 +38,8 @@ public:
 
   bool remove(const char *name, String &error);
   bool rename(const char *from, const char *to, String &error);
-  int installDemos(bool overwrite);  // returns how many were written
+  // The built-in songs and playlists; returns how many songs were written.
+  int installDemos(bool overwrite);
 
   // Upload, in chunks: the file is written under a temporary name and only appears in the
   // list after it has been checked.
@@ -55,6 +58,8 @@ public:
 private:
   void scan();
   void installDemosOnFirstStart();
+  void installPlaylists(bool overwrite);
+  void installPlaylistsOnce();  // players that had their first start before built-in playlists existed
   static bool writeEmbeddedSong(const char *path, const uint8_t *data, size_t size);
   static String pathFor(const char *name);
   static bool readInfo(File &file, SongInfo &info, String &error);

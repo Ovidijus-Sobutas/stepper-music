@@ -11,6 +11,7 @@
 #include <FS.h>
 #include "SongLibrary.h"
 #include "Sound.h"
+#include "MotorMap.h"
 #include "../config.h"
 #include "../gt2560/Gt2560Link.h"
 
@@ -19,12 +20,17 @@ public:
   Player(Gt2560Link &gt, SongLibrary &library, Sound &sound) : gt_(gt), library_(library), sound_(sound) {}
 
   void listSongs() const;
-  bool play(const char *name);  // while something runs: stops it first, then starts this song
+  // While something runs: stops it first, then starts this song. startMs: play from this point
+  // (notes still sounding there start with the rest of their length).
+  bool play(const char *name, uint32_t startMs = 0);
+  bool seek(uint32_t ms);  // the playing song from this point on (restarts it there)
   void stop();
   void pause();
   void resume();
   void setLevel(uint8_t level);
-  // Plays a test tone on one motor (index 0..4 = X, Y, Z, E0, E1), or on each in turn (motor = -1).
+  // Plays a test tone on one motor (index 0..4 = X, Y, Z, E0, E1), on each in turn (motor = -1),
+  // or on all at once (motor = ALL_MOTORS_TOGETHER; needs GT2560 0.9.0).
+  static const int ALL_MOTORS_TOGETHER = MOTOR_COUNT;
   bool startMotorTest(int motor, uint8_t note, uint16_t ms);
 
   void poll();  // call every loop
@@ -37,8 +43,10 @@ public:
   bool isCurrent(const char *name) const { return mode_ == Mode::SONG && !strcasecmp(songName_, name); }
   const SongLibrary &library() const { return library_; }
   uint32_t lengthMs() const { return lengthMs_; }
+  uint32_t positionMs() const;  // where in the song it is (the GT2560's song clock + the start point)
   uint8_t level() const { return sound_.settings().level; }
   const Sound &sound() const { return sound_; }
+  MotorMap &motors() { return motors_; }  // which motor plays a note (avoid lists)
   int testMotor() const { return testMotor_; }
   const char *lastMessage() const { return lastMessage_; }  // how the last song/test ended, for people
 
@@ -65,6 +73,8 @@ private:
 
   bool sendRequest(RequestKind kind, const char *type, const char *args = nullptr);
   NoteEvent readEvent(uint32_t index);
+  void prepareStart();  // seek: first note to send and the notes still sounding at startMs_
+  bool nextEvent(NoteEvent &event);  // the next note to send, with its time made relative to startMs_
   void startQueuedWork();
   void syncSoundWhileIdle();
   void finish(const char *message, EndReason reason = EndReason::STOPPED);
@@ -99,6 +109,7 @@ private:
 
   // Started when the current song/test has ended.
   char queuedSong_[24] = "";
+  uint32_t queuedStartMs_ = 0;
   bool queuedTest_ = false;
   int queuedTestMotor_ = 0;
   uint8_t queuedTestNote_ = 60;
@@ -109,6 +120,17 @@ private:
   uint32_t noteCount_ = 0;
   uint32_t nextNote_ = 0;  // index of the next note to send
   uint32_t lengthMs_ = 0;
+  uint32_t startMs_ = 0;   // played from here (seek); 0 = from the beginning
+  // Seek: notes that started before startMs_ and still sound there, sent first (one per motor).
+  NoteEvent carried_[MOTOR_COUNT];
+  uint8_t carriedCount_ = 0, carriedSent_ = 0;
+  uint32_t notesSent_ = 0;  // notes the GT2560 has acknowledged for this song
+  MotorMap motors_;
+  NoteEvent pending_;              // the note in flight (or to resend): its motor is chosen once
+  uint8_t pendingSongMotor_ = 0;   // the motor the song file gave it
+  bool pendingValid_ = false;
+  uint32_t sentCount() const { return notesSent_; }
+  static const uint16_t MIN_CARRIED_MS = 60;  // shorter rests of a note at the seek point are not played
   bool gtFreeKnown_ = false;       // a PONG or note ack has told us the GT2560's free space
   bool playAcknowledged_ = false;
   bool endAcknowledged_ = false;

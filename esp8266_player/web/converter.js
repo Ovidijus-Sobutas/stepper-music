@@ -365,23 +365,158 @@
     return events;
   }
 
+  // ------------------------------------------------------------------- clean-ups (2026-11-26)
+  // Off by default (the defaults stay byte-identical to the Python script); the page turns them
+  // on. They came from recordings of MIMIC: songs with more voices than motors sounded "mashed"
+  // and shook the guitar (motors were cut and jumped between notes), repeated notes on one motor
+  // merged into one, notes folded together played twice, and some songs started with seconds of
+  // silence.
+
+  // Starts the song with its first note (a silent lead-in of more than 300 ms is cut).
+  function trimLeadingSilence(notes, stats) {
+    if (!notes.length || notes[0][0] <= 300) return notes;
+    const shift = notes[0][0];
+    stats.trimmedStartMs = Math.round(shift);
+    return notes.map(([time, note, duration, channel]) => [time - shift, note, duration, channel]);
+  }
+
+  // The same pitch starting at the same moment twice (e.g. B0 and B1 both folded to B2) plays
+  // once, with the longer length.
+  function dropUnisons(notes, stats) {
+    const kept = [];
+    for (const n of notes) {
+      const twin = kept.find(k => k[1] === n[1] && Math.abs(k[0] - n[0]) <= 5);
+      if (twin) {
+        twin[2] = Math.max(twin[2], n[2]);
+        stats.unisons++;
+      } else {
+        kept.push(n.slice());
+      }
+    }
+    return kept;
+  }
+
+  // Doublings: the same note name sounding twice at once, in unison or octaves apart (e.g. a
+  // melody doubled an octave lower). Two motors on the same or octave-related pitch add up their
+  // shaking and made the guitar vibrate (owner, 2026-11-29: "when 1 plays, it is ok always").
+  // Notes that start together and are both held (at least minHeldMs): only the highest of the
+  // same note name is kept; short notes are left alone. A note that starts while exactly the same
+  // pitch is still held elsewhere: the held note ends there (the new one is heard).
+  // (A first version also dropped short octave pairs and cut held notes on octaves: it chopped
+  // too much, owner 2026-11-29.)
+  function dropDoublings(notes, stats, minHeldMs) {
+    const kept = [];
+    let playing = [];
+    for (let i = 0; i < notes.length;) {
+      const time = notes[i][0];
+      const group = [];
+      while (i < notes.length && notes[i][0] - time <= 30) group.push(notes[i++].slice());
+      playing = playing.filter(n => n[0] + n[2] > time);
+      group.sort((a, b) => b[1] - a[1]);  // highest first: it wins its note name
+      const names = new Set();
+      for (const n of group) {
+        const held = n[2] >= minHeldMs;
+        if (held && names.has(n[1] % 12)) {
+          stats.doublingsDropped++;
+          continue;
+        }
+        if (held) names.add(n[1] % 12);
+        for (const held of playing) {
+          if (held[1] !== n[1]) continue;
+          held[2] = Math.max(MIN_NOTE_MS, n[0] - held[0]);
+          stats.doublingsCut++;
+        }
+        kept.push(n);
+        playing.push(n);
+      }
+    }
+    kept.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    return kept;
+  }
+
+  // At most maxVoices notes at once. At every moment the highest note (usually the melody) and
+  // the lowest (the bass) are kept; the other places go first to notes already playing (they are
+  // not cut), then to new notes from the top down. New notes that don't fit are left out; a
+  // playing middle note is only cut when a new melody or bass note needs its place. With fewer
+  // voices than the 5 motors, no motor ever has to be taken over (no "stolen" notes).
+  function limitVoices(notes, maxVoices, stats) {
+    const kept = [];
+    let playing = [];  // kept notes still sounding: [start, note, duration, channel] (shared with kept)
+    for (let i = 0; i < notes.length;) {
+      const time = notes[i][0];
+      const group = [];
+      while (i < notes.length && notes[i][0] === time) group.push(notes[i++].slice());
+      playing = playing.filter(n => n[0] + n[2] > time);
+      const candidates = playing.map(n => ({ n, playing: true })).concat(group.map(n => ({ n, playing: false })));
+      if (candidates.length <= maxVoices) {
+        group.forEach(n => { kept.push(n); playing.push(n); });
+        continue;
+      }
+      const byPitch = candidates.slice().sort((a, b) => a.n[1] - b.n[1]);
+      const chosen = new Set([byPitch[byPitch.length - 1], byPitch[0]]);
+      for (const c of byPitch.filter(c => c.playing).reverse()) if (chosen.size < maxVoices) chosen.add(c);
+      for (const c of byPitch.filter(c => !c.playing).reverse()) if (chosen.size < maxVoices) chosen.add(c);
+      for (const c of candidates) {
+        if (c.playing && !chosen.has(c)) {  // cut here: its place goes to a new melody or bass note
+          c.n[2] = Math.max(MIN_NOTE_MS, time - c.n[0]);
+          stats.voicesCut++;
+        } else if (!c.playing && chosen.has(c)) {
+          kept.push(c.n);
+        } else if (!c.playing) {
+          stats.voicesDropped++;
+        }
+      }
+      playing = candidates.filter(c => chosen.has(c)).map(c => c.n);
+    }
+    return kept;
+  }
+
+  // A note that follows the same pitch directly on the same motor would merge with it (the motor
+  // just keeps turning): the earlier one ends gapMs sooner, so both are heard.
+  function separateRepeats(events, gapMs, stats) {
+    const lastOnMotor = new Map();
+    for (const event of events) {
+      const previous = lastOnMotor.get(event[1]);
+      if (previous && previous[2] === event[2] && previous[0] + previous[3] > event[0] - gapMs &&
+          event[0] - previous[0] > 2 * gapMs) {
+        previous[3] = event[0] - gapMs - previous[0];
+        stats.repeatsSeparated++;
+      }
+      lastOnMotor.set(event[1], event);
+    }
+    return events;
+  }
+
   // options (all optional; the defaults give exactly midi_to_stepper.py's output):
   //   mode:      'note' (spread, as Python) | 'channel' (one motor per instrument) | 'pitch' (low -> motor 0)
   //   speed:     playback speed factor (1 = original)
   //   keep:      Set of part keys ("track:channel", see listParts) to convert; all when absent
   //   transpose: semitones
   //   low, high: fold notes into this MIDI note range
-  // Returns { events: [[timeMs, motor, note, durationMs]], stats: { stolen, maxAtOnce } }.
+  //   trimStart: cut a silent lead-in
+  //   dropUnisons: play the same pitch at the same moment once
+  //   dropDoublings: never the same note name twice at once (unisons and octaves)
+  //   maxVoices: at most this many notes at once (keeps melody and bass; 0 = no limit)
+  //   repeatGapMs: gap before a repeated note on the same motor (0 = none)
+  // Returns { events: [[timeMs, motor, note, durationMs]], stats: { stolen, maxAtOnce, ... } }.
   function convert(midi, options) {
-    options = Object.assign({ mode: 'note', speed: 1, keep: null, transpose: 0, low: null, high: null }, options || {});
-    const notes = collectNotes(midi, options);
-    const stats = { stolen: 0, maxAtOnce: 0 };
+    options = Object.assign({ mode: 'note', speed: 1, keep: null, transpose: 0, low: null, high: null,
+                              trimStart: false, dropUnisons: false, dropDoublings: false, maxVoices: 0,
+                              repeatGapMs: 0 }, options || {});
+    const stats = { stolen: 0, maxAtOnce: 0, trimmedStartMs: 0, unisons: 0, voicesDropped: 0, voicesCut: 0,
+                    repeatsSeparated: 0, doublingsDropped: 0, doublingsCut: 0 };
+    let notes = collectNotes(midi, options);
+    if (options.trimStart) notes = trimLeadingSilence(notes, stats);
+    if (options.dropUnisons) notes = dropUnisons(notes, stats);
+    if (options.dropDoublings) notes = dropDoublings(notes, stats, options.doublingMinMs != null ? options.doublingMinMs : 300);
+    if (options.maxVoices > 0) notes = limitVoices(notes, options.maxVoices, stats);
     let events;
     if (options.mode === 'pitch') {
       events = notes.map(([time, note, duration]) => [time, Math.min(NUM_MOTORS - 1, Math.floor(note / NOTES_PER_MOTOR)), note, duration]);
     } else {
       events = assignMotorsAvoidingBusy(notes, options.mode === 'channel', stats);
     }
+    if (options.repeatGapMs > 0) events = separateRepeats(events, options.repeatGapMs, stats);
     return { events, stats };
   }
 

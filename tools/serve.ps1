@@ -1,6 +1,7 @@
 # Tiny local web server for testing pages in a browser (no installs needed).
 #   /         -> this project folder
 #   /ref/     -> REFERENCE_SONG_DIR from .env (MIDI files + .stepper files made by the Python converter)
+#   /ref-list -> JSON list of the songs there that have both a .mid and a .stepper (converter_test.html)
 # Usage: powershell -ExecutionPolicy Bypass -File tools\serve.ps1 [-Port 8123]
 param([int]$Port = 8123)
 . "$PSScriptRoot\DotEnv.ps1"
@@ -28,6 +29,14 @@ try {
     $res.Headers.Add("Access-Control-Allow-Origin", "*")
     $res.Headers.Add("Access-Control-Allow-Private-Network", "true")
     if ($ctx.Request.HttpMethod -eq "OPTIONS") { $res.StatusCode = 204; $res.Close(); continue }
+    if ($path -eq "/ref-list") {
+      $names = @(Get-ChildItem $roots["/ref/"] -Filter *.mid | Where-Object { Test-Path ([IO.Path]::ChangeExtension($_.FullName, ".stepper")) } |
+                 ForEach-Object { $_.BaseName })
+      $bytes = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $names -Compress))
+      $res.ContentType = "application/json"
+      try { $res.OutputStream.Write($bytes, 0, $bytes.Length); $res.Close() } catch { try { $res.Abort() } catch { } }
+      continue
+    }
     # A browser that leaves the page while a file is still being sent closes the connection:
     # skip that request instead of stopping the server.
     try {

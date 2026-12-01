@@ -68,6 +68,7 @@ void setup() {
   gt2560.send("VER");
   library.begin();  // mounts LittleFS; first start: copies the demo songs into flash
   sound.begin();    // saved sound style (sent to the GT2560 once it answers)
+  player.motors().begin();  // notes each motor avoids (Settings -> Motors)
   queue.begin();    // repeat / rest settings
   light.begin();    // guitar light on/off (sent to the GT2560 once it answers)
   wifi.begin();
@@ -96,12 +97,11 @@ void loop() {
   player.poll();
   queue.poll();
   light.poll();
-  wifi.setResetButtonEnabled(!firmwareUpdate.waiting());  // FLASH confirms the update meanwhile
   wifi.poll();
   webPortal.poll();
   console.poll();
   // The boot screen stays until the startup report (GT2560 answered, or STARTUP_REPORT_WAIT_MS).
-  if (!startupReportPending) display.update(player, gt2560, wifi, queue, firmwareUpdate);
+  if (!startupReportPending) display.update(player, gt2560, wifi, queue);
 
   if (startupReportPending && (gt2560.gtVersion()[0] || millis() - bootMs > STARTUP_REPORT_WAIT_MS)) {
     startupReportPending = false;

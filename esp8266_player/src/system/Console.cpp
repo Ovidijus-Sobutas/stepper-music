@@ -38,7 +38,7 @@ void Console::readLine() {
 void Console::printHelp() {
   Serial.println(F("Music:"));
   Serial.println(F("  songs             list the songs"));
-  Serial.println(F("  play <song>       play a song, e.g. play pirates"));
+  Serial.println(F("  play <song>       play a song, e.g. play Fur Elise"));
   Serial.println(F("  pause | resume | stop | next | prev"));
   Serial.println(F("  all | shuffle     play all songs, in order / shuffled"));
   Serial.println(F("  list <name> [shuffle]   play a playlist"));
