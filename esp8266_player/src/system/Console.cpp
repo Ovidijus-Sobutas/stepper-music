@@ -9,15 +9,27 @@ static const uint32_t RESTART_DELAY_MS = 500;  // lets the STOP to the GT2560 go
 void Console::poll() {
   restartWhenDue();
   readLine();
+  if (queuedLine_[0]) {
+    char line[sizeof(queuedLine_)];
+    strlcpy(line, queuedLine_, sizeof(line));
+    queuedLine_[0] = 0;  // free before running: the command may queue nothing, or log a lot
+    run(line);
+  }
+}
+
+bool Console::queueLine(const char *line) {
+  if (queuedLine_[0]) return false;
+  strlcpy(queuedLine_, line, sizeof(queuedLine_));
+  return true;
 }
 
 void Console::restartWhenDue() {
   if (!restartAtMs_ || (int32_t)(millis() - restartAtMs_) < 0) return;
   if (factoryResetPending_) {
-    Serial.println(F("[CONSOLE] factory reset: erasing the file system"));
+    Log.println(F("[CONSOLE] factory reset: erasing the file system"));
     LittleFS.format();
   }
-  Serial.println(F("[CONSOLE] restarting"));
+  Log.println(F("[CONSOLE] restarting"));
   Serial.flush();
   ESP.restart();
 }
@@ -38,49 +50,49 @@ void Console::readLine() {
 }
 
 void Console::printHelp() {
-  Serial.println(F("Music:"));
-  Serial.println(F("  songs             list the songs"));
-  Serial.println(F("  play <song>       play a song by its name"));
-  Serial.println(F("  pause | resume | stop | next | prev"));
-  Serial.println(F("  all | shuffle     play all songs, in order / shuffled"));
-  Serial.println(F("  list <name> [shuffle]   play a playlist"));
-  Serial.println(F("  repeat off|all|one      repeat mode (saved)"));
-  Serial.println(F("  rest <0-60>       seconds of rest between songs (saved)"));
-  Serial.println(F("  level <1-10>      loudness in push mode (default 5, saved)"));
-  Serial.println(F("  test [motor|all] [note] [ms]   test tone, default all motors, note 60, 1000 ms"));
-  Serial.println(F("                    motor = 0-4 or X, Y, Z, E0, E1; note 0-127; ms 100-3000"));
-  Serial.println(F("                    e.g. test 4, test E0 72 2000"));
-  Serial.println(F("  status            player + GT2560 playback status"));
-  Serial.println(F("Motor drive tuning, sent straight to the GT2560 (applies to the next note, not saved:"));
-  Serial.println(F("the sound style from the web page is sent again after a style change or GT2560 restart):"));
-  Serial.println(F("  cfg               show the settings"));
-  Serial.println(F("  cfg even          continuous rotation (default)"));
-  Serial.println(F("  cfg push          one push of level*2 steps per note period (level = loudness)"));
-  Serial.println(F("  cfg group <n>     even: microsteps sent together, 1, 2, 4, 8, 16 (default 1)"));
-  Serial.println(F("  cfg oct <n>       octave shift -2..2 (default 0)"));
-  Serial.println(F("  cfg spacing <us>  push: time between the steps of one push (12-2000, default 25)"));
-  Serial.println(F("  cfg ramp <n>      push: soft start over n note periods (0-50, 0 = off, default 8)"));
-  Serial.println(F("  cfg maxfs <n>     push: stall guard, max full steps/s (0 = off, default 1500)"));
-  Serial.println(F("  cfg micro <n>     driver microstepping: 1, 2, 4, 8, 16 (default 16)"));
-  Serial.println(F("  cfg release <ms>  switch a silent motor off after this long (0-60000, default 400)"));
-  Serial.println(F("  cfg budget <n>    CPU guard, max steps/s per motor (0-40000, default 24000)"));
-  Serial.println(F("  cfg classic       old burst behaviour: push, spacing 12, no ramp, no stall guard"));
-  Serial.println(F("  cfg default       back to the GT2560 defaults"));
-  Serial.println(F("Wi-Fi:"));
-  Serial.println(F("  wifi              Wi-Fi status and the saved networks"));
-  Serial.println(F("  wifi remove <name>   remove one saved network"));
-  Serial.println(F("  wifi forget       erase all saved networks, open the setup hotspot"));
-  Serial.println(F("                    (same as holding FLASH for 10 s)"));
-  Serial.println(F("System:"));
-  Serial.println(F("  light on|off      guitar light on the GT2560 FAN output (saved)"));
-  Serial.println(F("  restart           restart the ESP8266"));
-  Serial.println(F("  factory reset     erase songs, playlists, networks, settings; restart"));
-  Serial.println(F("Link:"));
-  Serial.println(F("  ping [n]          n pings (default 100), losses and round trip"));
-  Serial.println(F("  ver | stat        GT2560 version / link counters of both sides"));
-  Serial.println(F("  corrupt           send corrupted frames, check they are rejected"));
-  Serial.println(F("  hb on|off         heartbeat on/off (off -> GT2560 times out after 6 s without frames)"));
-  Serial.println(F("  raw <text>        send text without framing"));
+  Log.println(F("Music:"));
+  Log.println(F("  songs             list the songs"));
+  Log.println(F("  play <song>       play a song by its name"));
+  Log.println(F("  pause | resume | stop | next | prev"));
+  Log.println(F("  all | shuffle     play all songs, in order / shuffled"));
+  Log.println(F("  list <name> [shuffle]   play a playlist"));
+  Log.println(F("  repeat off|all|one      repeat mode (saved)"));
+  Log.println(F("  rest <0-60>       seconds of rest between songs (saved)"));
+  Log.println(F("  level <1-10>      loudness in push mode (default 5, saved)"));
+  Log.println(F("  test [motor|all] [note] [ms]   test tone, default all motors, note 60, 1000 ms"));
+  Log.println(F("                    motor = 0-4 or X, Y, Z, E0, E1; note 0-127; ms 100-3000"));
+  Log.println(F("                    e.g. test 4, test E0 72 2000"));
+  Log.println(F("  status            player + GT2560 playback status"));
+  Log.println(F("Motor drive tuning, sent straight to the GT2560 (applies to the next note, not saved:"));
+  Log.println(F("the sound style from the web page is sent again after a style change or GT2560 restart):"));
+  Log.println(F("  cfg               show the settings"));
+  Log.println(F("  cfg even          continuous rotation (default)"));
+  Log.println(F("  cfg push          one push of level*2 steps per note period (level = loudness)"));
+  Log.println(F("  cfg group <n>     even: microsteps sent together, 1, 2, 4, 8, 16 (default 1)"));
+  Log.println(F("  cfg oct <n>       octave shift -2..2 (default 0)"));
+  Log.println(F("  cfg spacing <us>  push: time between the steps of one push (12-2000, default 25)"));
+  Log.println(F("  cfg ramp <n>      push: soft start over n note periods (0-50, 0 = off, default 8)"));
+  Log.println(F("  cfg maxfs <n>     push: stall guard, max full steps/s (0 = off, default 1500)"));
+  Log.println(F("  cfg micro <n>     driver microstepping: 1, 2, 4, 8, 16 (default 16)"));
+  Log.println(F("  cfg release <ms>  switch a silent motor off after this long (0-60000, default 400)"));
+  Log.println(F("  cfg budget <n>    CPU guard, max steps/s per motor (0-40000, default 24000)"));
+  Log.println(F("  cfg classic       old burst behaviour: push, spacing 12, no ramp, no stall guard"));
+  Log.println(F("  cfg default       back to the GT2560 defaults"));
+  Log.println(F("Wi-Fi:"));
+  Log.println(F("  wifi              Wi-Fi status and the saved networks"));
+  Log.println(F("  wifi remove <name>   remove one saved network"));
+  Log.println(F("  wifi forget       erase all saved networks, open the setup hotspot"));
+  Log.println(F("                    (same as holding FLASH for 10 s)"));
+  Log.println(F("System:"));
+  Log.println(F("  light on|off      guitar light on the GT2560 FAN output (saved)"));
+  Log.println(F("  restart           restart the ESP8266"));
+  Log.println(F("  factory reset     erase songs, playlists, networks, settings; restart"));
+  Log.println(F("Link:"));
+  Log.println(F("  ping [n]          n pings (default 100), losses and round trip"));
+  Log.println(F("  ver | stat        GT2560 version / link counters of both sides"));
+  Log.println(F("  corrupt           send corrupted frames, check they are rejected"));
+  Log.println(F("  hb on|off         heartbeat on/off (off -> GT2560 times out after 6 s without frames)"));
+  Log.println(F("  raw <text>        send text without framing"));
 }
 
 // "command [argument...]": the argument is everything after the first space.
@@ -94,7 +106,7 @@ void Console::run(char *line) {
     return;
   }
   if (runMusicCommand(line, arg) || runSystemCommand(line, arg) || runLinkCommand(line, arg)) return;
-  Serial.println(F("unknown command, type: help"));
+  Log.println(F("unknown command, type: help"));
 }
 
 bool Console::runMusicCommand(const char *command, char *arg) {
@@ -157,7 +169,7 @@ void Console::runPlaylistCommand(const char *arg) {
   String name = arg, error;
   bool shuffle = name.endsWith(" shuffle");
   if (shuffle) name.remove(name.length() - 8);
-  if (!queue_.playPlaylist(name.c_str(), shuffle, error)) Serial.println(error);
+  if (!queue_.playPlaylist(name.c_str(), shuffle, error)) Log.println(error);
 }
 
 // "test [motor|all] [note] [ms]"
@@ -174,7 +186,7 @@ void Console::runTestCommand(char *arg) {
         if (!strcasecmp(arg, MOTOR_NAMES[i])) motor = i;
       if (motor == -2 && isdigit(arg[0]) && arg[1] == 0 && arg[0] <= '4') motor = arg[0] - '0';
       if (motor == -2) {
-        Serial.println(F("motor must be 0-4 or X, Y, Z, E0, E1"));
+        Log.println(F("motor must be 0-4 or X, Y, Z, E0, E1"));
         return;
       }
     }
@@ -202,7 +214,7 @@ void Console::runWifiCommand(const char *arg) {
   if (arg && !strcmp(arg, "forget")) {
     wifi_.forget();
   } else if (arg && !strncmp(arg, "remove ", 7)) {
-    if (!wifi_.removeNetwork(arg + 7)) Serial.println(F("no such saved network"));
+    if (!wifi_.removeNetwork(arg + 7)) Log.println(F("no such saved network"));
   } else {
     LOGF("[WIFI] %s  network='%s'  ip=%s  signal=%d dBm  hotspot=%s\n", wifi_.stateName(), wifi_.ssid(),
          wifi_.ip().c_str(), wifi_.rssi(), wifi_.apActive() ? wifi_.apName() : "off");

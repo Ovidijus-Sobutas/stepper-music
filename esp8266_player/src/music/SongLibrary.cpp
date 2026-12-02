@@ -111,7 +111,7 @@ void SongLibrary::scan() {
 
 bool SongLibrary::begin() {
   if (!LittleFS.begin()) {
-    Serial.println(F("[SONGS] file system not available"));
+    Log.println(F("[SONGS] file system not available"));
     return false;
   }
   LittleFS.mkdir(SONG_DIR);
@@ -178,7 +178,7 @@ void SongLibrary::installPlaylistsOnce() {
   File marker = LittleFS.open(PLAYLISTS_MARKER_PATH, "w");
   marker.print("1");
   marker.close();
-  Serial.println(F("[SONGS] built-in playlists installed"));
+  Log.println(F("[SONGS] built-in playlists installed"));
 }
 
 // Copies a song from PROGMEM to a file, through a RAM block (flash data must be read with memcpy_P).

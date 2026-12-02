@@ -198,6 +198,32 @@ void WebPortal::registerSystemRoutes() {
       "/api/update", HTTP_POST, [this](AsyncWebServerRequest *r) { handleUpdateDone(r); },
       [this](AsyncWebServerRequest *r, const String &fileName, size_t index, uint8_t *data, size_t length,
              bool final) { handleUpdateChunk(r, fileName, index, data, length, final); });
+  // The log over Wi-Fi (for tools/console.ps1 and the tests when there is no USB cable).
+  // A "from" past the end means the ESP restarted since: the whole kept log is sent.
+  server.on("/api/log", HTTP_GET, [](AsyncWebServerRequest *r) {
+    uint32_t from = r->hasArg("from") ? strtoul(r->arg("from").c_str(), nullptr, 10) : 0;
+    if (from > Log.end()) from = 0;
+    String text;
+    Log.copySince(from, text);
+    AsyncWebServerResponse *response = r->beginResponse(200, "text/plain; charset=utf-8", text);
+    response->addHeader("X-Log-Next", String(Log.end()));
+    response->addHeader("X-Log-Start", String(Log.start()));
+    response->addHeader("Cache-Control", "no-store");
+    r->send(response);
+  });
+  server.on("/api/console", HTTP_POST, [this](AsyncWebServerRequest *r) {
+    String line = r->arg("cmd");
+    line.trim();
+    if (line.isEmpty()) {
+      reply(r, false, "No command.");
+      return;
+    }
+    if (!console_.queueLine(line.c_str())) {
+      reply(r, false, "Busy: the previous command has not run yet.");
+      return;
+    }
+    reply(r, true, "OK");
+  });
   server.on("/api/restart", HTTP_POST, [this](AsyncWebServerRequest *r) {
     queue_.stop();
     restartAtMs_ = millis() + RESTART_DELAY_MS;
@@ -426,10 +452,10 @@ void WebPortal::restartWhenDue() {
   if (!restartAtMs_ || (int32_t)(millis() - restartAtMs_) < 0) return;
   if (factoryResetPending_) {
     // Songs, playlists, Wi-Fi networks and settings. The demo songs come back at the next start.
-    Serial.println(F("[WEB] factory reset: erasing the file system"));
+    Log.println(F("[WEB] factory reset: erasing the file system"));
     LittleFS.format();
   }
-  Serial.println(F("[WEB] restarting"));
+  Log.println(F("[WEB] restarting"));
   Serial.flush();
   ESP.restart();
 }

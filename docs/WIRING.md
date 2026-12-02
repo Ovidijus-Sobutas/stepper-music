@@ -46,7 +46,7 @@ uses a software serial port on D5/D6. The level shifter is needed because the GT
 | GND | GND | GND | shared ground |
 
 If the link stops working (the page's Settings card shows the motor board as not connected, or
-the ESP's USB log says so), check in this order:
+the ESP's log says so: USB, or over Wi-Fi with `tools/monitor.ps1`), check in this order:
 
 1. The shifter's power: HV = 5 V (from the GT2560), LV = 3.3 V (from the NodeMCU), GND shared.
    Without HV, signals pass weakly in one direction only.

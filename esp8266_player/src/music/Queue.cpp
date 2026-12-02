@@ -151,7 +151,7 @@ void Queue::startNextAfterRest() {
   bool more = repeat_ == Repeat::ONE ? playAt(position_) : advance(+1);
   if (!more) {
     active_ = false;
-    Serial.println(F("[QUEUE] finished"));
+    Log.println(F("[QUEUE] finished"));
   }
 }
 
@@ -159,7 +159,7 @@ void Queue::handleSongEnded() {
   seenEndCount_ = player_.endCount();
   if (player_.lastEnd() != Player::EndReason::FINISHED) {  // stopped by the user, or an error
     active_ = false;
-    Serial.println(F("[QUEUE] stopped"));
+    Log.println(F("[QUEUE] stopped"));
     return;
   }
   nextSongAtMs_ = millis() + (uint32_t)restSeconds_ * 1000 + 1;  // +1: never 0

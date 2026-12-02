@@ -23,14 +23,14 @@ void WifiManager::begin() {
   // then also answer http://<name>/ besides the mDNS name http://<name>.local.
   WiFi.hostname(MDNS_NAME);
 
-  if (!LittleFS.begin()) Serial.println(F("[WIFI] file system not available"));
+  if (!LittleFS.begin()) Log.println(F("[WIFI] file system not available"));
   if (load()) {
     LOGF("[WIFI] %u saved network(s):", networkCount_);
     for (uint8_t i = 0; i < networkCount_; i++) LOGF(" '%s'", networks_[i].ssid);
-    Serial.println();
+    Log.println();
     connectBest();
   } else {
-    Serial.println(F("[WIFI] no saved network"));
+    Log.println(F("[WIFI] no saved network"));
     state_ = WifiState::NOT_CONFIGURED;
     startAp();
   }
@@ -123,7 +123,7 @@ void WifiManager::forget() {
   }
   state_ = WifiState::NOT_CONFIGURED;
   stateSinceMs_ = millis();
-  Serial.println(F("[WIFI] all saved networks erased"));
+  Log.println(F("[WIFI] all saved networks erased"));
   startAp();
 }
 
@@ -153,7 +153,7 @@ void WifiManager::connectBest() {
   scanStartMs_ = millis();
   state_ = WifiState::CONNECTING;
   stateSinceMs_ = millis();
-  Serial.println(F("[WIFI] scanning for the saved networks"));
+  Log.println(F("[WIFI] scanning for the saved networks"));
 }
 
 // Candidates: saved networks in range, strongest first (none in range: all of them, newest
@@ -182,7 +182,7 @@ void WifiManager::pickFromScan(int found) {
          networks_[candidates[0]].ssid, candidateRssi[0]);
     connectTo(candidates[failedAttempts_ % candidateCount]);
   } else {
-    Serial.println(F("[WIFI] no saved network in range, trying them in turn"));
+    Log.println(F("[WIFI] no saved network in range, trying them in turn"));
     connectTo(failedAttempts_ % networkCount_);
   }
 }
@@ -197,7 +197,7 @@ void WifiManager::startAp() {
   dnsServer.start(53, "*", AP_IP);
   apActive_ = true;
   apStopAtMs_ = 0;
-  LOGF("[WIFI] setup hotspot '%s' (password %s), page at http://192.168.4.1\n", apName_, WIFI_AP_PASSWORD);
+  LOGF("[WIFI] setup hotspot '%s', page at http://192.168.4.1\n", apName_);  // no password: /api/log serves this
 }
 
 void WifiManager::stopAp() {
@@ -206,7 +206,7 @@ void WifiManager::stopAp() {
   WiFi.softAPdisconnect(true);
   WiFi.mode(WIFI_STA);
   apActive_ = false;
-  Serial.println(F("[WIFI] setup hotspot closed"));
+  Log.println(F("[WIFI] setup hotspot closed"));
 }
 
 // ---------------------------------------------------------------- main loop
@@ -242,7 +242,7 @@ void WifiManager::pollResetButton(uint32_t now) {
   }
   if (buttonHeld_ && !resetDone_ && now - buttonSinceMs_ >= WIFI_RESET_HOLD_MS) {
     resetDone_ = true;
-    Serial.println(F("[WIFI] FLASH held 10 s: resetting Wi-Fi"));
+    Log.println(F("[WIFI] FLASH held 10 s: resetting Wi-Fi"));
     forget();
   }
 }
@@ -283,7 +283,7 @@ void WifiManager::onConnected(uint32_t now) {
   if (!mdnsStarted_ && MDNS.begin(MDNS_NAME)) {
     MDNS.addService("http", "tcp", 80);
     mdnsStarted_ = true;
-    Serial.println(F("[WIFI] also reachable as http://" MDNS_NAME ".local"));
+    Log.println(F("[WIFI] also reachable as http://" MDNS_NAME ".local"));
   }
   if (apActive_) apStopAtMs_ = now + WIFI_AP_LINGER_MS;  // the phone on the hotspot sees the result first
 }
@@ -292,7 +292,7 @@ void WifiManager::pollConnected(uint32_t now, bool connected) {
   if (!connected) {
     state_ = WifiState::DISCONNECTED;
     stateSinceMs_ = now;
-    Serial.println(F("[WIFI] connection lost, retrying"));
+    Log.println(F("[WIFI] connection lost, retrying"));
   } else if (apActive_ && apStopAtMs_ && (int32_t)(now - apStopAtMs_) >= 0) {
     stopAp();
   }

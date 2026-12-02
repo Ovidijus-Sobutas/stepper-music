@@ -117,7 +117,7 @@ void Gt2560Link::reportConnectionChange() {
   bool isConnected = connected();
   if (isConnected == wasConnected_) return;
   wasConnected_ = isConnected;
-  if (isConnected) Serial.println(F("[LINK] GT2560: CONNECTED"));
+  if (isConnected) Log.println(F("[LINK] GT2560: CONNECTED"));
   else LOGF("[LINK] GT2560: NOT CONNECTED (no valid frame for %u ms)\n", GT_CONNECTED_TIMEOUT_MS);
 }
 
@@ -145,7 +145,7 @@ void Gt2560Link::handleFrame(const link::Frame &frame) {
   if (!pending_.active || seq != pending_.seq) {
     // A late reply to a request that was already retried or given up. Seq 79 is the good frame
     // hidden between the bad ones of the corruption test.
-    if (seq == 79 && frame.is("PONG")) Serial.println(F("[TEST] got PONG for seq 79 (the good frame hidden between bad ones)"));
+    if (seq == 79 && frame.is("PONG")) Log.println(F("[TEST] got PONG for seq 79 (the good frame hidden between bad ones)"));
     return;
   }
   handleReply(frame);
@@ -254,8 +254,8 @@ void Gt2560Link::finishPingBurst() {
 }
 
 void Gt2560Link::startCorruptionTest() {
-  Serial.println(F("[TEST] corruption test: STAT, 5 bad inputs + 1 good PING, STAT"));
-  Serial.println(F("[TEST] expect: 1 PONG (seq 79); GT bad +3, overflow +1, junk grows; link stays up"));
+  Log.println(F("[TEST] corruption test: STAT, 5 bad inputs + 1 good PING, STAT"));
+  Log.println(F("[TEST] expect: 1 PONG (seq 79); GT bad +3, overflow +1, junk grows; link stays up"));
   corruption_ = CorruptionTest();
   corruption_.phase = CorruptionPhase::STAT_BEFORE;
 }
@@ -286,7 +286,7 @@ void Gt2560Link::pollCorruptionTest() {
     case CorruptionPhase::WAIT_STAT_AFTER:
       if (finished(corruption_.seq)) {
         corruption_.phase = CorruptionPhase::OFF;
-        Serial.println(F("[TEST] corruption test done: compare the two STAT lines"));
+        Log.println(F("[TEST] corruption test done: compare the two STAT lines"));
       }
       break;
     default:

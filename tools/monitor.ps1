@@ -13,11 +13,14 @@
   goes for the Arduino IDE serial monitor).
 
 .PARAMETER GtPort
-  COM port of the GT2560 (FTDI USB-serial). Default COM5.
+  COM port of the GT2560 (FTDI USB-serial). Default COM5. "none" = don't open it.
 .PARAMETER GtBaud
   GT2560 USB baud rate. Default 115200 (USB_BAUD in gt2560_engine/src/config.h).
 .PARAMETER EspPort
-  COM port of the NodeMCU (CP2102 USB-serial). Default COM6.
+  COM port of the NodeMCU (CP2102 USB-serial). Default COM6. If it does not open (or with
+  -EspPort wifi), the ESP's log is read over Wi-Fi (/api/log, about 3 times a second).
+.PARAMETER Ip
+  The player's address, for Wi-Fi. Default: PLAYER_HOST from .env, else <PLAYER_NAME>.local.
 .PARAMETER EspBaud
   ESP8266 USB baud rate. Default 115200 (USB_BAUD in esp8266_player/src/config.h).
 
@@ -28,7 +31,8 @@
 #>
 param(
   [string]$GtPort = "COM5", [int]$GtBaud = 115200,
-  [string]$EspPort = "COM6", [int]$EspBaud = 115200
+  [string]$EspPort = "COM6", [int]$EspBaud = 115200,
+  [string]$Ip = ""
 )
 . "$PSScriptRoot\DotEnv.ps1"
 
@@ -39,6 +43,7 @@ $espLogFile = Join-Path $logDir "esp8266.log"
 # Opens a port without asserting DTR/RTS (they are wired to the boards' reset/boot pins).
 # Returns $null if the port is missing or busy (e.g. held by the Arduino IDE): that board is skipped.
 function Open-PortOrSkip([string]$portName, [int]$baudRate) {
+  if (-not $portName -or $portName -eq "none") { return $null }   # -GtPort none: leave that board alone
   try { return Open-SerialPort $portName $baudRate }
   catch { Write-Host $_.Exception.Message -ForegroundColor Red; return $null }
 }
@@ -57,8 +62,10 @@ function Write-CompleteLines([ref]$lineBuffer, $newText, $tag, $color, $logFile)
 }
 
 $gtSerial = Open-PortOrSkip $GtPort $GtBaud
-$espSerial = Open-PortOrSkip $EspPort $EspBaud
-Write-Host "Monitoring GT2560 on $GtPort ($GtBaud) [yellow] and ESP8266 on $EspPort ($EspBaud) [cyan]. Ctrl+C to stop."
+$espSerial = try { Open-EspConsole $EspPort $Ip $EspBaud } catch { Write-Host $_.Exception.Message -ForegroundColor Red; $null }
+$espWhere = if ($espSerial -and $espSerial.Mode -eq "Wi-Fi") { "Wi-Fi ($($espSerial.PlayerHost))" } else { "$EspPort ($EspBaud)" }
+$gtWhere = if ($gtSerial) { "$GtPort ($GtBaud)" } else { "-" }
+Write-Host "Monitoring GT2560 on $gtWhere [yellow] and ESP8266 on $espWhere [cyan]. Ctrl+C to stop."
 Write-Host "Logs: $gtLogFile , $espLogFile"
 $gtPartialLine = ""; $espPartialLine = ""
 try {

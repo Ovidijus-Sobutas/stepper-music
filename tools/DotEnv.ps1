@@ -9,6 +9,7 @@
     $player = Resolve-PlayerHost $Ip      # -Ip if given, else PLAYER_HOST, else <PLAYER_NAME>.local
     Invoke-PlayerPost $player "/api/stop" # POST with the X-MIMIC header the player requires
     $port = Open-SerialPort $EspPort      # USB serial port without touching DTR/RTS (reset lines)
+    $esp = Open-EspConsole $EspPort $Ip   # ESP console + log: USB if the port opens, else Wi-Fi
     $logDir = Get-LogDir                  # <project>\logs, created if missing
 
 .EXAMPLE
@@ -102,6 +103,65 @@ function Open-SerialPort([string]$PortName, [int]$BaudRate = $UsbBaud) {
            "and close tools\monitor.ps1 and any Arduino IDE serial monitor.")
   }
   return $serial
+}
+
+# The ESP8266's console and log, over USB if its port opens, else over Wi-Fi (GET /api/log,
+# POST /api/console): handy when the NodeMCU's USB socket is not reachable or broken.
+# Either way the result has the same methods, so a script uses it like a serial port:
+#   $esp.Write("stat`n")   one or more console lines
+#   $esp.ReadExisting()    the log since the last read
+#   $esp.Restart()         restarts the ESP (USB: RTS pulse; Wi-Fi: /api/restart, waits until back)
+#   $esp.Close()
+#   $esp.Mode              "USB" or "Wi-Fi"
+# -PortName "wifi" (or "") skips USB. Over Wi-Fi, reads closer together than 300 ms return "",
+# so a fast polling loop does not flood the player.
+function Open-EspConsole([string]$PortName, [string]$Ip = "", [int]$BaudRate = $UsbBaud) {
+  if ($PortName -and $PortName -ne "wifi") {
+    try {
+      $serial = Open-SerialPort $PortName $BaudRate
+      $serial | Add-Member NoteProperty Mode "USB"
+      # On the NodeMCU, RTS drives the ESP's EN (chip enable) pin: a short pulse restarts it.
+      $serial | Add-Member ScriptMethod Restart { $this.RtsEnable = $true; Start-Sleep -Milliseconds 100; $this.RtsEnable = $false }
+      return $serial
+    } catch {
+      Write-Host "ESP8266 on USB ($PortName) not available: using Wi-Fi." -ForegroundColor DarkYellow
+    }
+  }
+  $esp = [pscustomobject]@{ Mode = "Wi-Fi"; PlayerHost = (Resolve-PlayerHost $Ip); Next = 0; LastReadMs = 0 }
+  $esp | Add-Member ScriptMethod Fetch {
+    param([uint32]$from)
+    $response = Invoke-WebRequest -UseBasicParsing -TimeoutSec 10 "http://$($this.PlayerHost)/api/log?from=$from"
+    $this.Next = [uint32]$response.Headers["X-Log-Next"]
+    return $response.Content
+  }
+  $esp | Add-Member ScriptMethod ReadExisting {
+    $now = [Environment]::TickCount
+    if ($now - $this.LastReadMs -lt 300) { return "" }
+    $this.LastReadMs = $now
+    try { return $this.Fetch($this.Next) } catch { return "" }   # weak Wi-Fi: try again next time
+  }
+  $esp | Add-Member ScriptMethod Write {
+    param([string]$text)
+    foreach ($line in ($text -split "`r?`n" | Where-Object { $_.Trim() })) {
+      for ($try = 0; $try -lt 20; $try++) {   # 409 "Busy" until the previous line has run
+        $answer = Invoke-PlayerPost $this.PlayerHost ("/api/console?cmd=" + [uri]::EscapeDataString($line)) -TimeoutSec 10
+        if ($answer -match '\|200$') { break }
+        if ($answer -notmatch 'Busy') { throw "Console command '$line' refused: $answer" }
+        Start-Sleep -Milliseconds 100
+      }
+    }
+  }
+  $esp | Add-Member ScriptMethod Restart {
+    Invoke-PlayerPost $this.PlayerHost "/api/restart" -TimeoutSec 10 | Out-Null
+    Start-Sleep -Seconds 3
+    for ($try = 0; $try -lt 30; $try++) {
+      try { [void]$this.Fetch(0); $this.Next = 0; return } catch { Start-Sleep -Seconds 1 }
+    }
+    throw "The ESP8266 did not come back on Wi-Fi after the restart."
+  }
+  $esp | Add-Member ScriptMethod Close { }
+  [void]$esp.Fetch(4294967295)   # start at the end of the log, like a freshly opened port
+  return $esp
 }
 
 # ---------------------------------------------------------------------------------------------

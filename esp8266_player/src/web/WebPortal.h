@@ -15,6 +15,9 @@
 //   GET  /api/motors   POST /api/motors?enabled=&X=41,44-45&..|defaults=1, /api/motors-mark?motor=&note=&avoid=
 //   POST /save (ssid, pass), /forget (all networks), /api/wifi-remove?ssid=
 //   GET  /api/info   POST /api/restart, /api/factory-reset?confirm=RESET, /api/light?on=0|1
+//   GET  /api/log?from=<n>: the log since position n (plain text; header X-Log-Next = the position
+//        to ask for next, X-Log-Start = the oldest one still kept). POST /api/console?cmd=<line>:
+//        runs a USB console command (its answer appears in the log)
 //   POST /api/update?size=<bytes> (multipart: the firmware .bin; installed when complete, then the ESP restarts)
 // A route also answers "<route>/anything": no route may be another one plus "/...".
 //
@@ -32,6 +35,7 @@
 #include "../music/Queue.h"
 #include "../system/Light.h"
 #include "../system/FirmwareUpdate.h"
+#include "../system/Console.h"
 
 class AsyncWebServerRequest;
 struct WebAsset;
@@ -39,9 +43,9 @@ struct WebAsset;
 class WebPortal {
 public:
   WebPortal(WifiManager &wifi, Gt2560Link &gt, Player &player, SongLibrary &library, Sound &sound, Queue &queue,
-            Light &light, FirmwareUpdate &update)
+            Light &light, FirmwareUpdate &update, Console &console)
       : wifi_(wifi), gt_(gt), player_(player), library_(library), sound_(sound), queue_(queue), light_(light),
-        update_(update) {}
+        update_(update), console_(console) {}
   void begin();
   void poll();  // call every loop: deferred work
 
@@ -87,6 +91,7 @@ private:
   Queue &queue_;
   Light &light_;
   FirmwareUpdate &update_;
+  Console &console_;
 
   // Upload state (one upload at a time).
   AsyncWebServerRequest *uploadOwner_ = nullptr;

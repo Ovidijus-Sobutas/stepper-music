@@ -161,7 +161,7 @@ bool Player::startMotorTest(int motor, uint8_t note, uint16_t ms) {
     queuedTestNote_ = note;
     queuedTestMs_ = ms;
     stopCurrent();
-    Serial.println(F("[PLAYER] motor test queued, stopping what is running"));
+    Log.println(F("[PLAYER] motor test queued, stopping what is running"));
     return true;
   }
   abortTest_ = false;
@@ -410,10 +410,10 @@ void Player::sendControl() {
     finish("stopped, motors released");
   } else if (control == Control::PAUSE) {
     paused_ = true;
-    Serial.println(F("[PLAYER] paused"));
+    Log.println(F("[PLAYER] paused"));
   } else if (control == Control::RESUME) {
     paused_ = false;
-    Serial.println(F("[PLAYER] resumed"));
+    Log.println(F("[PLAYER] resumed"));
   }
 }
 
@@ -460,7 +460,7 @@ void Player::sendEnd() {
   snprintf(args, sizeof(args), "%lu", (unsigned long)(lengthMs_ - startMs_));
   // Logged only when sent: while the link is busy (heartbeat) the END is tried again next poll.
   if (sendRequest(RequestKind::END, "END", args))
-    Serial.println(F("[PLAYER] all notes sent, waiting for the song to finish"));
+    Log.println(F("[PLAYER] all notes sent, waiting for the song to finish"));
 }
 
 void Player::pollGtEvery(uint32_t now, uint32_t intervalMs) {
@@ -470,8 +470,8 @@ void Player::pollGtEvery(uint32_t now, uint32_t intervalMs) {
 }
 
 void Player::printStatus() const {
-  if (mode_ == Mode::IDLE) Serial.println(F("[PLAYER] idle"));
-  else if (mode_ == Mode::TEST) Serial.println(F("[PLAYER] motor test running"));
+  if (mode_ == Mode::IDLE) Log.println(F("[PLAYER] idle"));
+  else if (mode_ == Mode::TEST) Log.println(F("[PLAYER] motor test running"));
   else
     LOGF("[PLAYER] %s%s: sent %lu/%lu notes, GT2560 free=%u state=%s\n", songName_,
          paused_ ? " (paused)" : "", (unsigned long)nextNote_, (unsigned long)noteCount_, gt_.gtFreeSlots(),

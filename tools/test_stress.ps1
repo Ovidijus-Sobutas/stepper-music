@@ -28,7 +28,8 @@
 .PARAMETER Song
   Song to play during the test. Default "Rondo alla Turca" (a demo song).
 .PARAMETER EspPort
-  COM port of the NodeMCU (CP2102 USB-serial). Default COM6.
+  COM port of the NodeMCU (CP2102 USB-serial). Default COM6. If it does not open (or with
+  -EspPort wifi), the ESP's console and log are used over Wi-Fi (/api/console, /api/log).
 .PARAMETER NoUpload
   Skip the upload during playback.
 .PARAMETER SongDir
@@ -55,7 +56,7 @@ $uploadName = "Stress upload"
 $uploadFile = "$env:TEMP\$uploadName.stepper"
 $uploadDelaySeconds = 8   # upload after the pollers have been running for a while
 
-$espSerial = Open-SerialPort $EspPort   # DTR/RTS stay low: they would reset the ESP
+$espSerial = Open-EspConsole $EspPort $Ip   # USB (DTR/RTS stay low: they would reset the ESP), else Wi-Fi
 $espSerial.ReadExisting() | Out-Null
 $espLog = ""
 

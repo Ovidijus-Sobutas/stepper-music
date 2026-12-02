@@ -17,7 +17,8 @@
 .PARAMETER Ip
   The player's address (IP or name). Default: PLAYER_HOST from .env, else <PLAYER_NAME>.local.
 .PARAMETER EspPort
-  COM port of the NodeMCU (CP2102 USB-serial). Default COM6.
+  COM port of the NodeMCU (CP2102 USB-serial). Default COM6. If it does not open (or with
+  -EspPort wifi), the ESP's console and log are used over Wi-Fi (/api/console, /api/log).
 
 .EXAMPLE
   .\tools\test_sound.ps1 -Ip 192.168.1.50 -EspPort COM4
@@ -32,7 +33,7 @@ $baseUrl = "http://$player"
 $stylesToTry = "soft", "fastsmooth", "deep", "smoothlow", "fastbalanced", "smooth"
 $finalStyle = "balanced"   # the owner's chosen style: left set when the test ends
 
-$espSerial = Open-SerialPort $EspPort   # DTR/RTS stay low: they would reset the ESP
+$espSerial = Open-EspConsole $EspPort $Ip   # USB (DTR/RTS stay low: they would reset the ESP), else Wi-Fi
 $espSerial.ReadExisting() | Out-Null
 
 # POSTs to an API path; returns "<body>|<HTTP code>".

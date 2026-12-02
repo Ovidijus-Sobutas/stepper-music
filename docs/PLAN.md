@@ -97,7 +97,8 @@ esp8266_player/
                 Sound (styles), MotorMap (motor choice), EmbeddedSongs (built-in songs)
   src/web/      WebPortal (HTTP API, request checks), WebAssets.h (packed page, generated)
   src/wifi/     WifiManager (saved networks, setup hotspot, mDNS)
-  src/system/   Console (USB commands), Light (light setting), FirmwareUpdate (update over Wi-Fi)
+  src/system/   Console (USB or Wi-Fi commands), Log (USB log + RAM copy for /api/log),
+                Light (light setting), FirmwareUpdate (update over Wi-Fi)
 ```
 
 Libraries: ESP8266 core 3.1.2 (WiFi, mDNS, DNSServer, LittleFS, SoftwareSerial), **ESP Async WebServer 3.12.1 + ESP Async TCP 2.0.0** (ESP32Async; JSON is
@@ -235,7 +236,11 @@ LOW and ENABLE HIGH. Every stop and error path calls it.
 `/api/seek` restarts the playing song at the new position (`LOAD`, notes from that point, notes
 still sounding there are sent with their remaining length, `PLAY`).
 
-### ESP console (USB, 115200 baud)
+### ESP console (USB at 115200 baud, or over Wi-Fi)
+
+Over Wi-Fi a line goes in with POST `/api/console?cmd=<line>` and its answer appears in the log
+(GET `/api/log`). `tools/console.ps1`, `monitor.ps1` and the tests switch to this by themselves
+when the ESP's USB port does not open (`Open-EspConsole` in `tools/DotEnv.ps1`).
 
 `help` lists everything. Playback: `songs`, `play <song>`, `all`, `shuffle`, `next`, `prev`,
 `list <playlist>`, `repeat off|all|one`, `rest <s>`, `pause`, `resume`, `stop`, `level <n>`,
@@ -260,6 +265,7 @@ other request gets `503 Updating`. Parameters go in the query string.
 | GET `/api/playlists` | | Playlists with their songs |
 | GET `/api/sound` | | Current style, settings, list of styles |
 | GET `/api/info` | | Saved networks, versions, storage, song and playlist counts, heap, last reset reason (`reset`, `resetInfo`), core version |
+| GET `/api/log` | `from=<n>` | The ESP's log from position n (plain text; the last 3 KB are kept). Headers `X-Log-Next` (ask for this next) and `X-Log-Start` (oldest kept); a `from` past the end (the ESP restarted) returns everything kept |
 | GET `/api/motors` | | `{enabled, motors:[{name, avoid, less}]}` |
 | GET `/scan` | | Wi-Fi scan (`{scanning:true}` until the results are ready) |
 | POST `/save` | `ssid`, `pass` | Save a network and connect to it |
@@ -284,6 +290,7 @@ other request gets `503 Updating`. Parameters go in the query string.
 | POST `/api/light` | `on=0\|1` | Light |
 | POST `/api/update` | multipart `.bin`, `size=<bytes>` | Firmware update (music stopped) |
 | POST `/api/restart` | | Restart |
+| POST `/api/console` | `cmd=<line>` | Runs an ESP console command; the answer appears in `/api/log` (409 "Busy" while the previous line waits) |
 | POST `/api/factory-reset` | `confirm=RESET` | Erase everything and restart |
 
 Routes use flat names on purpose: the async web server matches `/api/x` also for `/api/x/...`

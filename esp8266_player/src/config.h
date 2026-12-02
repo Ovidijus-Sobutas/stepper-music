@@ -3,7 +3,7 @@
 #pragma once
 #include <Arduino.h>
 
-#define FW_VERSION "0.19.0"
+#define FW_VERSION "0.20.0"
 
 // ---------------------------------------------------------------- USB
 #define USB_BAUD 115200                 // Serial (USB / CP2102): debug log and test console

@@ -17,9 +17,11 @@
 .PARAMETER Ip
   The player's address (IP or name). Default: PLAYER_HOST from .env, else <PLAYER_NAME>.local.
 .PARAMETER GtPort
-  COM port of the GT2560 (FTDI USB-serial). Default COM5.
+  COM port of the GT2560 (FTDI USB-serial). Default COM5. "none" = don't open it (no GT2560 log;
+  the ESP's log still shows the link).
 .PARAMETER EspPort
-  COM port of the NodeMCU (CP2102 USB-serial). Default COM6.
+  COM port of the NodeMCU (CP2102 USB-serial). Default COM6. If it does not open (or with
+  -EspPort wifi), the ESP's console and log are used over Wi-Fi (/api/console, /api/log).
 
 .EXAMPLE
   .\tools\test_web.ps1 -Ip 192.168.1.50
@@ -28,12 +30,12 @@ param([string]$Ip = "", [string]$GtPort = "COM5", [string]$EspPort = "COM6")
 . "$PSScriptRoot\DotEnv.ps1"
 $Ip = Resolve-PlayerHost $Ip
 
-$gtSerial = Open-SerialPort $GtPort
-try { $espSerial = Open-SerialPort $EspPort } catch { $gtSerial.Close(); throw }
+$gtSerial = if ($GtPort -and $GtPort -ne "none") { Open-SerialPort $GtPort } else { $null }
+try { $espSerial = Open-EspConsole $EspPort $Ip } catch { if ($gtSerial) { $gtSerial.Close() }; throw }
 $script:gtLog = ""; $script:espLog = ""; $script:pollsOk = 0; $script:pollsFailed = 0
 
 function Read-BothBoards {
-  $script:gtLog += $gtSerial.ReadExisting()
+  if ($gtSerial) { $script:gtLog += $gtSerial.ReadExisting() }
   $script:espLog += $espSerial.ReadExisting()
 }
 
@@ -83,4 +85,4 @@ Write-Output "`n--- ESP log ---"
 Write-Output ($script:espLog -split "`n" | Where-Object { $_ -match "PLAYER|STAT|ESP:|refused|no reply|WIFI|TEST" } | ForEach-Object { $_.TrimEnd() })
 Write-Output "`n--- GT2560 log ---"
 Write-Output ($script:gtLog -split "`n" | Where-Object { $_ -match "PLAY|TEST|SAFETY|timeout" } | ForEach-Object { $_.TrimEnd() })
-$gtSerial.Close(); $espSerial.Close()
+if ($gtSerial) { $gtSerial.Close() }; $espSerial.Close()

@@ -74,7 +74,7 @@ void FirmwareUpdate::abort() {
   if (!receiving_) return;
   receiving_ = false;
   Update.end(false);  // drops the half-written firmware
-  Serial.println(F("[UPDATE] upload stopped, firmware unchanged"));
+  Log.println(F("[UPDATE] upload stopped, firmware unchanged"));
 }
 
 bool FirmwareUpdate::poll() {
