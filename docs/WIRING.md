@@ -5,7 +5,7 @@
 ![MIMIC wiring overview](images/wiring-overview.svg)
 
 MIMIC has two boards: the **motor board** (GT2560) drives the motors and the light, the
-**Wi-Fi board** (NodeMCU ESP8266) runs the web page, the songs and the screen. They talk over a
+**Wi-Fi board** (NodeMCU ESP8266) runs the web page and the songs. They talk over a
 serial link through a level shifter, and one 12 V supply powers everything.
 
 ## Parts
@@ -16,7 +16,6 @@ serial link through a level shifter, and one 12 V supply powers everything.
 | **NodeMCU ESP8266** 0.9 (ESP-12, 4 MB flash, CP2102 USB): the Wi-Fi board | |
 | **5 stepper motors** (NEMA 17) | In the X, Y, Z, E0 and E1 driver sockets. They are identical |
 | **BSS138 bidirectional level shifter**, 4 channels | 5 V (GT2560) ⇄ 3.3 V (ESP); 2 channels used |
-| **0.96" SSD1306 128×64 OLED**, 7-pin SPI | The screen |
 | **12 V power supply**, about 5 A | Into the GT2560's DC input |
 | **220 µF electrolytic capacitor**, 16 V (10 V or more) | Across VIN and GND at the NodeMCU |
 | **12 V LED** or LED strip (the light inside the guitar) + **1 kΩ resistor** | On the PWM FAN header |
@@ -46,7 +45,8 @@ uses a software serial port on D5/D6. The level shifter is needed because the GT
 | — | LV | 3V3 | 3.3 V side of the shifter |
 | GND | GND | GND | shared ground |
 
-If the link stops working ("GT2560 NOT CONNECTED" on the screen), check in this order:
+If the link stops working (the page's Settings card shows the motor board as not connected, or
+the ESP's USB log says so), check in this order:
 
 1. The shifter's power: HV = 5 V (from the GT2560), LV = 3.3 V (from the NodeMCU), GND shared.
    Without HV, signals pass weakly in one direction only.
@@ -64,27 +64,11 @@ If the link stops working ("GT2560 NOT CONNECTED" on the screen), check in this 
   a **GND wire** from the same header to the NodeMCU's GND, twisted together.
 - **220 µF capacitor** across **VIN (+, long leg)** and **GND (−, striped side)**, right at the
   NodeMCU. Without it, the ESP sometimes doesn't join the Wi-Fi after switching on.
-- The level shifter's HV side and the OLED also take their 5 V from there (see below).
+- The level shifter's HV side also takes its 5 V from there (see above).
 
 **USB and VIN together:** the NodeMCU has a diode between its USB 5 V and VIN, so a USB cable can
 be plugged in while the 12 V supply is **on**. With the 12 V supply **off**, unplug the VIN wire
 first, or the PC's USB port tries to power the GT2560.
-
-## OLED screen
-
-![OLED wiring](images/oled-wiring.svg)
-
-| OLED pin | NodeMCU pin | What it is |
-|---|---|---|
-| GND | GND | ground |
-| VCC | **VIN (5 V)** | power: the module has its own 3.3 V regulator (on 3V3 it gets too little and is dim) |
-| D0 | D1 | clock |
-| D1 | D2 | data |
-| RES | D7 | reset |
-| DC | D0 | data / command |
-| CS | GND | chip select, always on |
-
-The screen is driven by software SPI; the pins are set in `esp8266_player/src/config.h`.
 
 ## Motors
 
@@ -127,7 +111,6 @@ are used: the heater outputs stay off.
 | GT2560 | D2, D3, D4 (heaters) | not used: held LOW |
 | GT2560 | USB (Serial0, 115200 baud) | uploads and the debug log |
 | NodeMCU | D5 (receive) / D6 (send) | link to the GT2560 (software serial) |
-| NodeMCU | D1, D2, D7, D0 | OLED clock, data, reset, data/command |
 | NodeMCU | D3 / GPIO0 (FLASH button) | hold 10 s: forget all Wi-Fi networks |
 | NodeMCU | VIN / GND | 5 V power from the GT2560 |
 | NodeMCU | USB (115200 baud) | uploads, debug log and test console |

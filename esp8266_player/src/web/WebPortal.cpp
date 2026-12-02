@@ -165,7 +165,7 @@ void WebPortal::registerWifiRoutes() {
     newPassword_ = password;
     saveWifiPending_ = true;
     wifiChangeAtMs_ = millis() + WIFI_CHANGE_DELAY_MS;
-    r->send(200, "text/plain", "Saved. Connecting to " + ssid + "… watch this page or the display.");
+    r->send(200, "text/plain", "Saved. Connecting to " + ssid + "… watch this page.");
   });
   server.on("/forget", HTTP_POST, [this](AsyncWebServerRequest *r) {
     forgetWifiPending_ = true;

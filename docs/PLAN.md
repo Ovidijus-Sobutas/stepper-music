@@ -14,7 +14,7 @@ MIMIC is a stand-alone gift: it must work on any Wi-Fi with no server, app or PC
 
 **What works**
 
-- Wi-Fi setup from a phone: hotspot `MIMIC` (password from `.env`, shown on the screen),
+- Wi-Fi setup from a phone: hotspot `MIMIC` (password from `.env`, printed on the card),
   captive portal at 192.168.4.1, up to 5 saved networks (the strongest in range is joined),
   `mimic.local`, Wi-Fi reset by holding FLASH for 10 s, factory reset.
 - Web page with Basic (listening) and Advanced modes: now playing with seek bar and ±10 s,
@@ -31,7 +31,8 @@ MIMIC is a stand-alone gift: it must work on any Wi-Fi with no server, app or PC
 - All 5 motors playing in continuous rotation with a start ramp, CPU guard and motors off when
   silent; 8 sound styles.
 - Guitar light on the PWM FAN header (on/off, kept after a power cut); temperature sensor in T0
-  shown on the page; one 12 V supply for everything; OLED on 5 V.
+  shown on the page; one 12 V supply for everything. No screen: status is on
+  the page and in the USB log.
 - Security: commands only with the `X-MIMIC` header and to MIMIC's own host names.
 
 **Open issues**
@@ -73,7 +74,7 @@ page without the device, a separate review of the sound styles.
 | Queue: Play all, Shuffle, Repeat, rest between songs | Driver enable / disable, safety timeout |
 | Choice of motor per note (`MotorMap`) | 256-note buffer, playback states |
 | Sound style settings (sent to the GT2560 as `CFG`) | Light (PWM FAN output, EEPROM) |
-| OLED, FLASH button, USB console | Thermistor inputs |
+| FLASH button, USB console | Thermistor inputs |
 
 The GT2560 never needs the network, and the ESP never makes step pulses or times notes. MIDI
 files are converted in the browser; the ESP only stores and plays finished `.stepper` songs.
@@ -96,12 +97,10 @@ esp8266_player/
                 Sound (styles), MotorMap (motor choice), EmbeddedSongs (built-in songs)
   src/web/      WebPortal (HTTP API, request checks), WebAssets.h (packed page, generated)
   src/wifi/     WifiManager (saved networks, setup hotspot, mDNS)
-  src/display/  Display (OLED screens)
   src/system/   Console (USB commands), Light (light setting), FirmwareUpdate (update over Wi-Fi)
 ```
 
-Libraries: ESP8266 core 3.1.2 (WiFi, mDNS, DNSServer, LittleFS, SoftwareSerial), **U8g2**
-(OLED, software SPI), **ESP Async WebServer 3.12.1 + ESP Async TCP 2.0.0** (ESP32Async; JSON is
+Libraries: ESP8266 core 3.1.2 (WiFi, mDNS, DNSServer, LittleFS, SoftwareSerial), **ESP Async WebServer 3.12.1 + ESP Async TCP 2.0.0** (ESP32Async; JSON is
 built by hand). No extra libraries on the GT2560.
 
 ### Files on the ESP (LittleFS, 2 MB)
@@ -164,9 +163,6 @@ Wiring and pins: [WIRING.md](WIRING.md). Facts that matter for the firmware:
   (D8) LOW. Never hold a button on them at power-up.
 - The USB chip is on the hardware UART (GPIO1/3), which is the debug log and test console, so
   the link uses SoftwareSerial on D5/D6.
-- The OLED module's regulator (662K) drops 3.3 V to ~3.0 V: the screen is dim on 3V3, so it
-  runs from VIN (5 V). Its contrast is set to the maximum (contrast 255, pre-charge 0xF1, VCOMH
-  0x40, charge pump 0x8D 0x95); still fairly dim: a panel limit.
 
 ---
 
@@ -383,10 +379,8 @@ guitar-specific is in the code: the defaults come from `MOTOR_AVOID` / `MOTOR_LE
   playback. An upload cut off halfway left the old firmware running.
 - Uploads broke off ("Empty reply") at −82…−85 dBm.
 
-### 7.3 Power, OLED, temperature
+### 7.3 Power, temperature
 
-- OLED full redraw 113 ms; while playing only the time/progress rows are sent (44 ms, once a
-  second).
 - Temperature (sensor on a driver heatsink): 30 °C idle → 38.7 °C after 5 min of playing, still
   rising slowly; E1 ~42 °C; cools fast when idle.
 
@@ -432,8 +426,8 @@ guitar-specific is in the code: the defaults come from `MOTOR_AVOID` / `MOTOR_LE
   timeout and stopped songs: hence the 6 s timeout, the 256-note buffer, retries answered from
   the reply cache, and later the async web server.
 - **Moving the link to the ESP's hardware UART was dropped** (2026-10-21): its only gain is
-  removing the ~1 % automatic resends, which never caused a late note; the cost is re-wiring,
-  moving the OLED reset and using a boot-sensitive pin (D8). Revisit only if link problems
+  removing the ~1 % automatic resends, which never caused a late note; the cost is re-wiring
+  and using a boot-sensitive pin (D8). Revisit only if link problems
   appear (it would also be needed for an SD card, which needs D5–D7).
 
 ### 8.2 Motor drive and sound
@@ -480,7 +474,7 @@ guitar-specific is in the code: the defaults come from `MOTOR_AVOID` / `MOTOR_LE
   wire from the LCD header it sometimes never joined Wi-Fi until a reset. A 220 µF capacitor at
   VIN fixed it (repeated cold starts OK). A GT2560 reset doesn't restart the ESP.
 - RST can't be used for a timed Wi-Fi reset (the chip is off while it's held), so the Wi-Fi
-  reset is "hold FLASH 10 s" with a countdown on the screen.
+  reset is "hold FLASH 10 s" (no feedback while held; the `MIMIC` hotspot appears afterwards).
 - Fan headers aren't clean switches: the PWM FAN output leaks ~1 mA when off, which a white LED
   shows at half brightness. The 1 kΩ resistor across the LED fixes "off", but then the slow fan
   transistor can't dim (tested at 490 Hz and 30 Hz): the light is on/off only.
@@ -495,6 +489,8 @@ guitar-specific is in the code: the defaults come from `MOTOR_AVOID` / `MOTOR_LE
 - **MIDI conversion in the browser** instead of on the ESP (decided 2026-10-01 for the gift):
   no server, no PC, and the ESP stays small.
 - The original LCD + SD firmware (the earlier stepper_music project) is kept outside this repo.
+- **No screen** (2026-12-02): the OLED was removed (hardware damaged). Status is on the page and
+  in the USB log; the hotspot password is printed on a card with MIMIC.
 
 ### 8.6 Arrangement profiles (branch `feature/arrangement-profiles`, not in `main`)
 

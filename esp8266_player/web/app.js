@@ -1030,7 +1030,7 @@ function saveNetwork(event) {
     .then(response => response.text())
     .then(text => showToast(text || 'Saved'))
     .then(() => setTimeout(loadPlayerInfo, SETTINGS.wifi.reloadAfterSaveMs))
-    .catch(() => showToast('Saved. If this page stops updating, read the new address on the display.'));
+    .catch(() => showToast('Saved. If this page stops updating, open MIMIC's .local address again or find its new address in your router.'));
 }
 
 function forgetAllNetworks() {

@@ -3,7 +3,7 @@
 #pragma once
 #include <Arduino.h>
 
-#define FW_VERSION "0.18.0"
+#define FW_VERSION "0.19.0"
 
 // ---------------------------------------------------------------- USB
 #define USB_BAUD 115200                 // Serial (USB / CP2102): debug log and test console
@@ -25,16 +25,8 @@
 #define MOTOR_COUNT 5
 static const char *const MOTOR_NAMES[MOTOR_COUNT] = {"X", "Y", "Z", "E0", "E1"};
 
-// ---------------------------------------------------------------- OLED
-// 0.96" SSD1306 128x64, 7-pin SPI module, driven by software SPI. CS is tied to GND.
-#define OLED_CLOCK_PIN D1               // module pin "D0"
-#define OLED_DATA_PIN D2                // module pin "D1"
-#define OLED_DC_PIN D0
-#define OLED_RESET_PIN D7
-#define DISPLAY_REFRESH_MS 250          // redraw at most this often, and only when something changed
-
 // ---------------------------------------------------------------- Wi-Fi
-// WIFI_AP_PASSWORD (setup hotspot password, shown on the OLED setup screen) and MDNS_NAME
+// WIFI_AP_PASSWORD (setup hotspot password) and MDNS_NAME
 // (http://<name>.local) come from the .env file: tools/prepare_firmware.ps1 writes LocalConfig.h.
 #if __has_include("LocalConfig.h")
 #include "LocalConfig.h"

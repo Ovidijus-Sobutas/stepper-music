@@ -15,7 +15,7 @@
   Needs no USB connection, only the player on the same network as this PC.
 
 .PARAMETER Ip
-  The player's address (IP or name; the IP is shown on the OLED and the Settings card).
+  The player's address (IP or name; the IP is shown on the Settings card).
   Default: PLAYER_HOST from .env, else <PLAYER_NAME>.local.
 .PARAMETER SongDir
   Folder with "Mountain King.stepper", "Eine kleine Nachtmusik.stepper" and "Fur Elise.mid".

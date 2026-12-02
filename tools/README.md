@@ -79,8 +79,8 @@ These use the PC's microphone. **The motors play.**
   Scripts that talk to MIMIC take `-Ip` to override the address; scripts that open USB ports
   take `-GtPort` / `-EspPort` (defaults COM5 / COM6: check yours in Device Manager).
 - **If `mimic.local` doesn't work** on your PC, use the IP address instead (in `PLAYER_HOST` or
-  with `-Ip`). The router hands it out, so it can change. Find it on the screen's idle page
-  (bottom line), on the Settings card, or with `console.ps1 -Steps "wifi|2"`.
+  with `-Ip`). The router hands it out, so it can change. Find it on the Settings card, in
+  the router's list of devices, or with `console.ps1 -Steps "wifi|2"`.
 - Every command (POST) to MIMIC must carry the header `X-MIMIC: 1`; the scripts add it
   ([why](../docs/BUILD.md#security)).
 - MIMIC is often on weak Wi-Fi, so the scripts use generous timeouts. A single failed poll is

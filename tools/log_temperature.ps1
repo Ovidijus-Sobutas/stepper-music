@@ -4,7 +4,7 @@
 
 .DESCRIPTION
   Polls /status every few seconds over Wi-Fi and writes one CSV line per reading to
-  logs\temperature-<date>.csv and to the screen: time, minutes since start, mode, song,
+  logs\temperature-<date>.csv and to the console: time, minutes since start, mode, song,
   T0/T1/bed temperature in degrees C (empty = no sensor), Wi-Fi signal. A poll without an
   answer is logged as "no answer". Stop it with Ctrl+C. Only reads: nothing is played.
 

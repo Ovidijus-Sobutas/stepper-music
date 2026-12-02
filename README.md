@@ -17,11 +17,12 @@ It works on any Wi-Fi network and needs no app, account or internet service.
 
 ## First-time setup
 
-1. **Switch MIMIC on.** After 10–20 seconds the little screen shows **WIFI SETUP**: MIMIC opens
-   its own Wi-Fi hotspot called **`MIMIC`**. The screen also shows the hotspot's password.
+1. **Switch MIMIC on.** After 10–20 seconds MIMIC opens its own Wi-Fi hotspot called
+   **`MIMIC`**. The hotspot's password is printed on the card that comes with MIMIC; its QR code
+   joins the hotspot in one step.
 2. **Join the `MIMIC` hotspot** with your phone. The setup page opens by itself. If it doesn't,
    open **http://192.168.4.1** in the browser.
-3. **Choose your home Wi-Fi** and type its password. The page and the screen show the result and
+3. **Choose your home Wi-Fi** and type its password. The page shows the result and
    MIMIC's new address on your network (an IP address).
 4. **Open MIMIC's page:** connect the phone to your home Wi-Fi again and open
    **http://mimic.local** (or the IP address). Bookmark it.
@@ -34,7 +35,7 @@ any of them for a while (30 s after switching on, 60 s after losing the connecti
 - Type the whole address, including `http://`. Otherwise some browsers search the web, or try
   `https://`, which MIMIC doesn't use.
 - Some Android phones, and Windows PCs on a "Public" network, don't support `.local` names. Use
-  the IP address instead: it is on the screen (bottom line) and on the Settings card.
+  the IP address instead: it is on the Settings card and in your router's list of devices.
 - The IP address comes from your router and can change. To keep it fixed, reserve it for the
   device named `mimic` in your router's settings ("DHCP reservation" or "address reservation").
   Many routers then also open **http://mimic**.
@@ -69,9 +70,6 @@ During the first-time setup (no Wi-Fi yet) the page shows Advanced by itself.
 | **Light** | Switch the light inside the guitar on or off. MIMIC remembers it, also after a power cut |
 | **Motor test** (Advanced) | Plays a short tone on one motor or on all five in turn, the **note tester**, and the **notes each motor avoids** (see [Motor settings](#motor-settings)) |
 | **Settings** | Wi-Fi, address, motor board and temperature status. In Advanced: saved Wi-Fi networks, *About this player* (versions, storage), **Firmware update**, restart and factory reset |
-
-**The screen** on MIMIC shows what it is doing: "Ready" with the number of songs, the song and
-time while playing, the connection to the motor board ("GT2560 OK"), and the Wi-Fi address.
 
 ### Adding songs
 
@@ -122,7 +120,7 @@ With the USB socket towards you, **FLASH is the right button** and RST the left 
 | What | How | What is kept |
 |---|---|---|
 | **Restart** | Press **RST** once, or on the page **Settings → Restart / factory reset → Restart player** | everything |
-| **Wi-Fi reset** | Hold **FLASH** for **10 seconds**. The screen counts down; let go early to cancel. MIMIC forgets all Wi-Fi networks and opens the `MIMIC` setup hotspot | songs, playlists, sound style, motor settings, light |
+| **Wi-Fi reset** | Hold **FLASH** for **10 seconds** (count them: letting go earlier cancels). MIMIC forgets all Wi-Fi networks and opens the `MIMIC` setup hotspot | songs, playlists, sound style, motor settings, light |
 | **Factory reset** | On the page: **Settings → Restart / factory reset → Factory reset** | nothing: songs, playlists, Wi-Fi networks and settings are erased. The built-in songs come back and the setup hotspot opens, as when MIMIC was new |
 
 **New Wi-Fi (moving house, new router or password)**, try in this order:
@@ -175,7 +173,7 @@ Two boards share the work:
 - **Motor board: GT2560 Rev A** (a 3D-printer board with an ATmega2560). It times the notes and
   makes the step pulses for the 5 motors (X, Y, Z, E0, E1), switches the light and reads the
   temperature sensor. Firmware: [`gt2560_engine/`](gt2560_engine).
-- **Wi-Fi board: NodeMCU ESP8266.** Wi-Fi, the web page, the song storage, the screen, the
+- **Wi-Fi board: NodeMCU ESP8266.** Wi-Fi, the web page, the song storage, the
   playlists and the choice of motor for each note. It streams the notes to the motor board over
   a serial link. Firmware: [`esp8266_player/`](esp8266_player).
 

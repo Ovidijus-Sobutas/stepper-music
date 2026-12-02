@@ -16,7 +16,7 @@ Arduino IDE 2 works too: `C:\Program Files\Arduino IDE\resources\app\lib\backend
 arduino-cli core update-index --additional-urls https://arduino.esp8266.com/stable/package_esp8266com_index.json
 arduino-cli core install arduino:avr
 arduino-cli core install esp8266:esp8266@3.1.2 --additional-urls https://arduino.esp8266.com/stable/package_esp8266com_index.json
-arduino-cli lib install "U8g2" "ESP Async WebServer@3.12.1" "ESP Async TCP@2.0.0"
+arduino-cli lib install "ESP Async WebServer@3.12.1" "ESP Async TCP@2.0.0"
 ```
 
 ESP Async WebServer and ESP Async TCP are the **ESP32Async** versions; they need ESP8266 core
@@ -31,7 +31,7 @@ Values that differ from one MIMIC to the next live in `.env`, which is not in gi
 
 | Key | Used by | What it is |
 |---|---|---|
-| `WIFI_AP_PASSWORD` | Wi-Fi board firmware | Password of the setup hotspot `MIMIC`: 8–63 characters, no `"` or `\`. It is shown on MIMIC's screen during setup. **Required** |
+| `WIFI_AP_PASSWORD` | Wi-Fi board firmware | Password of the setup hotspot `MIMIC`: 8–63 characters, no `"` or `\`. Print it on the card (or QR code) that goes with MIMIC: MIMIC itself has no way to show it. **Required** |
 | `PLAYER_NAME` | Wi-Fi board firmware | Network name: the page opens at `http://<PLAYER_NAME>.local`. Letters, digits and `-`, at most 32. Default `mimic` |
 | `MOTOR_AVOID` | Wi-Fi board firmware | Default lists of [notes each motor avoids](../README.md#motor-settings), as MIDI note numbers: `X=41,44-45;Y=62-67`. Measure them with [`tools\motor_sweep.ps1`](#measuring-a-new-guitar). Empty = every motor plays every note |
 | `MOTOR_LESS` | Wi-Fi board firmware | Default motors that are used only when the other motors are busy, e.g. `Y,Z`. Empty = all motors alike |
@@ -212,7 +212,7 @@ MIMIC is meant for a home network. What protects it:
 - **No login:** anyone on the same Wi-Fi can use the page (play, delete songs, change settings,
   install a firmware update). That is the usual trade-off for a home device: whoever is on the
   Wi-Fi was let in.
-- The setup hotspot is protected by its password (`WIFI_AP_PASSWORD`, shown on the screen);
+- The setup hotspot is protected by its password (`WIFI_AP_PASSWORD`, printed on the card that comes with MIMIC);
   saved Wi-Fi passwords are never sent out by the API.
 
 Your own scripts that send commands must add the header too, for example

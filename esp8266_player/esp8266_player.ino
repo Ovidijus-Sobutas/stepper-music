@@ -1,8 +1,8 @@
 /**
  * MIMIC, a Wi-Fi stepper music player: NodeMCU ESP8266 side.
  *
- * Keeps the songs and playlists in flash (LittleFS), serves the web page, shows status on the
- * OLED and streams each song's notes over a framed serial link (D5 = RX, D6 = TX, via the level
+ * Keeps the songs and playlists in flash (LittleFS), serves the web page and
+ * streams each song's notes over a framed serial link (D5 = RX, D6 = TX, via the level
  * shifter) to the GT2560, which plays them on five stepper motors. Wi-Fi is set up from a phone
  * through the MIMIC hotspot; hold FLASH for 10 s to reset it.
  * USB (Serial, 115200) is the debug log and a console ("help"). This firmware is updated over
@@ -18,7 +18,6 @@
 #include "src/music/Sound.h"
 #include "src/music/Queue.h"
 #include "src/system/Console.h"
-#include "src/display/Display.h"
 #include "src/wifi/WifiManager.h"
 #include "src/web/WebPortal.h"
 #include "src/system/Light.h"
@@ -35,9 +34,8 @@ Light light(gt2560);
 FirmwareUpdate firmwareUpdate;
 WebPortal webPortal(wifi, gt2560, player, library, sound, queue, light, firmwareUpdate);
 Console console(gt2560, player, wifi, queue, light);
-Display display;
 
-static bool startupReportPending = true;  // the OLED shows the boot screen until it is printed
+static bool startupReportPending = true;  // the USB startup summary is still to be printed
 static uint32_t bootMs = 0;
 
 static const uint32_t LOOP_REPORT_INTERVAL_MS = 5000;
@@ -49,7 +47,6 @@ static void printStartupReport() {
   Serial.println(F("MIMIC music player"));
   Serial.println(F("ESP8266"));
   LOGF("Firmware: %s\n\n", FW_VERSION);
-  Serial.println(F("OLED: INITIALISED (SPI, cannot be detected; check the screen)"));
   LOGF("Songs: %u in flash (%lu of %lu KB used)\n", (unsigned)library.count(),
        (unsigned long)(library.usedBytes() / 1024), (unsigned long)(library.totalBytes() / 1024));
   if (wifi.state() == WifiState::NOT_CONFIGURED) LOGF("WiFi: NOT CONFIGURED (setup hotspot %s)\n", wifi.apName());
@@ -72,8 +69,6 @@ void setup() {
   Serial.println(F("\n\n=== ESP8266 music player booting ==="));
   LOGF("Reset reason: %s\n", ESP.getResetReason().c_str());
   LOGF("Reset info: %s\n", ESP.getResetInfo().c_str());
-  display.begin();
-  display.showBoot();
   gt2560.begin();
   gt2560.send("VER");
   library.begin();  // mounts LittleFS; first start: copies the demo songs into flash
@@ -110,6 +105,5 @@ void loop() {
   wifi.poll();
   webPortal.poll();
   console.poll();
-  if (!startupReportPending) display.update(player, gt2560, wifi, queue);
   printStartupReportWhenReady();
 }

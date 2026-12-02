@@ -30,7 +30,6 @@ public:
   const char *ssid() const { return currentNetwork_ >= 0 ? networks_[currentNetwork_].ssid : ""; }
   String ip() const;
   int rssi() const;
-  int resetCountdown() const;  // seconds left while FLASH is held, -1 otherwise
 
   uint8_t networkCount() const { return networkCount_; }
   const char *networkName(uint8_t i) const { return i < networkCount_ ? networks_[i].ssid : ""; }

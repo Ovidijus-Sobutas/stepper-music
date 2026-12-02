@@ -10,7 +10,6 @@
 static DNSServer dnsServer;  // answers every name with 192.168.4.1 so phones open the setup page
 static const IPAddress AP_IP(192, 168, 4, 1);
 static const uint32_t SCAN_TIMEOUT_MS = 15000;
-static const uint32_t RESET_COUNTDOWN_AFTER_MS = 1000;  // a short press of FLASH shows nothing
 
 void WifiManager::begin() {
   pinMode(WIFI_RESET_BUTTON_PIN, INPUT_PULLUP);
@@ -308,13 +307,6 @@ String WifiManager::ip() const {
 }
 
 int WifiManager::rssi() const { return state_ == WifiState::CONNECTED ? WiFi.RSSI() : 0; }
-
-int WifiManager::resetCountdown() const {
-  if (!buttonHeld_ || resetDone_) return -1;
-  uint32_t held = millis() - buttonSinceMs_;
-  if (held < RESET_COUNTDOWN_AFTER_MS) return -1;
-  return (int)((WIFI_RESET_HOLD_MS - held + 999) / 1000);
-}
 
 const char *WifiManager::stateName() const {
   switch (state_) {
